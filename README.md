@@ -2,7 +2,7 @@
 
 A local-first, commitment-aware money planner. It keeps expenses, commitments and funds in the browser, shows a dated runway while you record an expense, and runs **one** Flagsmith Experimentation test on the expense capture form.
 
-> Status: the app, wiring verification, Flagsmith configuration and demo video are complete. Experiment `1624` is **running**. The public repository is `Shravyaa967/Ahead`; Pages is configured for GitHub Actions, but the deployment build still needs the client key secret. No submission has been made and no experiment results are claimed here.
+> Status: the app, wiring verification, Flagsmith configuration, demo video, public repository and GitHub Pages deployment are complete. Experiment `1624` is **running**. Live site: <https://shravyaa967.github.io/Ahead/>. No submission has been made and no experiment results are claimed here.
 
 ## The one experiment
 
@@ -127,7 +127,7 @@ The recorder rotates real visitor identities until Flagsmith assigns `guided`, s
 
 ## Deployment
 
-`.github/workflows/deploy.yml` builds `dist` on every push to `main` and publishes it with GitHub Pages. The Pages source is set to **GitHub Actions**. The build needs an Actions secret named `VITE_FLAGSMITH_ENVIRONMENT_KEY` containing the client-side environment key; without it the deployed app falls back to local control behaviour. The server key is never used in the browser or in CI.
+`.github/workflows/deploy.yml` builds `dist` on every push to `main` and publishes it with GitHub Pages. The Pages source is set to **GitHub Actions**. The live site is <https://shravyaa967.github.io/Ahead/>. The build reads the client-side environment key from the Actions secret `VITE_FLAGSMITH_ENVIRONMENT_KEY`; without it the deployed app falls back to local control behaviour. The server key is never used in the browser or in CI.
 
 ## Hackathon readiness
 
