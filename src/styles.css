@@ -166,6 +166,45 @@ code {
 .inline-form label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.82rem; color: #43564a; }
 
 .hypothesis { font-size: 1.05rem; line-height: 1.55; }
+
+.experiment-flow { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: 0.7rem; }
+.experiment-flow li {
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  gap: 0.8rem;
+  align-items: start;
+  padding: 0.75rem 0.85rem;
+  border-radius: 0.85rem;
+  background: #f7faf6;
+  border: 1px solid #e3ebe1;
+}
+.experiment-flow li > span {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.65rem;
+  background: #1e6b45;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.experiment-flow strong { display: block; margin-bottom: 0.2rem; }
+.experiment-flow p { margin: 0; color: #607067; font-size: 0.85rem; line-height: 1.5; }
+.dashboard-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #174e33;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 1px solid #9fc3aa;
+  padding-bottom: 0.15rem;
+}
+.dashboard-link:hover { color: #1e6b45; border-color: #1e6b45; }
+
 .contract { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.9rem; margin: 0; }
 .contract div { display: flex; flex-direction: column; gap: 0.25rem; }
 .contract dt { color: #607067; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; }

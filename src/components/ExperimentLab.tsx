@@ -1,6 +1,7 @@
 import { useFlags } from '@flagsmith/flagsmith/react';
 import {
   CONTROL_VALUE,
+  EXPERIMENT_DASHBOARD_URL,
   EXPERIMENT_NAME,
   FLAG_NAME,
   GOAL_EVENT,
@@ -71,6 +72,43 @@ export function ExperimentLab({
             <dd>{GUARDRAIL_METRIC_NAME} — occurrence down on <code>{GUARDRAIL_EVENT}</code></dd>
           </div>
         </dl>
+      </div>
+
+      <div className="card">
+        <h2>Experiment flow</h2>
+        <ol className="experiment-flow">
+          <li>
+            <span>01</span>
+            <div>
+              <strong>Flag decides the form</strong>
+              <p><code>{FLAG_NAME}</code> resolves to <code>{value}</code> for this visitor.</p>
+            </div>
+          </li>
+          <li>
+            <span>02</span>
+            <div>
+              <strong>Exposure follows the form</strong>
+              <p>Only the expense form records the reserved exposure event; this Lab never does.</p>
+            </div>
+          </li>
+          <li>
+            <span>03</span>
+            <div>
+              <strong>Events measure behaviour</strong>
+              <p><code>{GOAL_EVENT}</code> and <code>{GUARDRAIL_EVENT}</code> are sent by name only.</p>
+            </div>
+          </li>
+          <li>
+            <span>04</span>
+            <div>
+              <strong>Flagsmith decides the winner</strong>
+              <p>The configured experiment compares both arms with a Bayesian model.</p>
+            </div>
+          </li>
+        </ol>
+        <a className="dashboard-link" href={EXPERIMENT_DASHBOARD_URL} target="_blank" rel="noreferrer">
+          Open the live experiment in Flagsmith ↗
+        </a>
       </div>
 
       <div className="card">

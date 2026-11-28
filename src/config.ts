@@ -5,6 +5,8 @@ export const GUARDRAIL_EVENT = 'expense_quick_undo';
 export const GOAL_METRIC_NAME = 'First expense saved';
 export const GUARDRAIL_METRIC_NAME = 'Quick undo';
 export const EXPERIMENT_NAME = 'Amount-first expense capture';
+export const EXPERIMENT_DASHBOARD_URL =
+  'https://app.flagsmith.com/project/56917/environment/6rukFXuGSdMdUcuD3ArL4k/experiments/1624';
 
 export const HYPOTHESIS =
   'Amount-first guided capture with a live dated runway preview raises the share of visitors who save an expense after the form is shown from about 55% to at least 70% (+15 points) within 4 days.';
