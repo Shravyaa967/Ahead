@@ -235,6 +235,7 @@ export function ExperimentLab({
           <li>The 95% credible interval for the difference must not cross zero.</li>
           <li>Win probability must be high and the primary lift positive.</li>
           <li>The quick-undo guardrail must not be worse, with no sample-ratio mismatch.</li>
+          <li>The full four-day hypothesis window must have elapsed.</li>
           <li>Otherwise the test is inconclusive and the standard experience stays.</li>
         </ol>
         <p className="muted">The app does not calculate significance. The local preview and traffic runner are not evidence.</p>
