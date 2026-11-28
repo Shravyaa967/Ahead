@@ -234,13 +234,27 @@ async function main() {
       }
     });
 
-    await check('04 control form renders without the guided preview', async () => {
+    await check('04 exposure stays single across view navigation', async () => {
+      for (const [arm, entry] of [['guided', guided], ['control', control]]) {
+        await entry.page.locator('[data-testid="nav-lab"]').click();
+        await entry.page.locator('[data-testid="nav-expenses"]').click();
+        await entry.page.locator('[data-testid="nav-overview"]').click();
+        await entry.page.locator('form[data-arm]').waitFor({ timeout: 4000 });
+        await delay(250);
+        const count = events(entry.state).filter(
+          (event) => event.event === '$flag_exposure' && event.feature_name === FLAG_NAME,
+        ).length;
+        assert(count === 1, `${arm} had ${count} exposures after navigation`);
+      }
+    });
+
+    await check('05 control form renders without the guided preview', async () => {
       await control.page.locator('form[data-arm="control"]').waitFor({ timeout: 4000 });
       assert((await control.page.locator('[data-testid="runway-preview"]').count()) === 0, 'control showed a guided preview');
       assert((await control.page.locator('.guided-intro').count()) === 0, 'control showed the guided intro');
     });
 
-    await check('05 guided form updates a live dated runway as amount is typed', async () => {
+    await check('06 guided form updates a live dated runway as amount is typed', async () => {
       await guided.page.locator('form[data-arm="guided"]').waitFor({ timeout: 4000 });
       await guided.page.locator('[data-testid="runway-preview"]').waitFor({ timeout: 4000 });
       const initial = await guided.page.locator('[data-testid="runway-date"]').textContent();
@@ -253,7 +267,7 @@ async function main() {
       );
     });
 
-    await check('06 first_expense_saved fires once per identity', async () => {
+    await check('07 first_expense_saved fires once per identity', async () => {
       for (const entry of [guided, control]) {
         assert(productEvents(entry.state, GOAL_EVENT).length === 1, 'goal event was not sent exactly once');
         await entry.page.locator('[data-testid="amount-input"]').fill('7.25');
@@ -263,7 +277,7 @@ async function main() {
       }
     });
 
-    await check('07 quick undo fires guardrail; undo after 5 minutes does not', async () => {
+    await check('08 quick undo fires guardrail; undo after 5 minutes does not', async () => {
       for (const entry of [guided, control]) {
         const before = productEvents(entry.state, GUARDRAIL_EVENT).length;
         await entry.page.locator('[data-testid="expense-row"]').first().locator('[data-testid="undo-expense"]').click();
@@ -277,7 +291,7 @@ async function main() {
       }
     });
 
-    await check('08 event payloads contain names only, never financial data', async () => {
+    await check('09 event payloads contain names only, never financial data', async () => {
       const all = [...events(guided.state), ...events(control.state)];
       assert(all.length > 0, 'no events were captured');
       for (const event of all) {
@@ -297,7 +311,7 @@ async function main() {
       assert(!all.some((event) => event.event === 'expense_entry_cancelled'), 'cancelled event was sent');
     });
 
-    await check('09 flag failure latches control without any exposure', async () => {
+    await check('10 flag failure latches control without any exposure', async () => {
       const context = await browser.newContext();
       contexts.push(context);
       const state = { eventBatches: [] };
@@ -325,7 +339,7 @@ async function main() {
       assert(events(state).filter((event) => event.event === '$flag_exposure').length === 0, 'failed flags still exposed');
     });
 
-    await check('10 source wiring keeps exposure in the form and events in Flagsmith', async () => {
+    await check('11 source wiring keeps exposure in the form and events in Flagsmith', async () => {
       const files = walk(path.join(root, 'src'));
       const contents = new Map(files.map((file) => [file, readFileSync(file, 'utf8')]));
       const all = Array.from(contents.values()).join('\n');
@@ -349,14 +363,15 @@ async function main() {
       assert(config.includes("export const GUARDRAIL_EVENT = 'expense_quick_undo'"), 'wrong guardrail event');
     });
 
-    await check('11 local preview is gated and lifecycle flushes are wired', async () => {
+    await check('12 local preview is gated and lifecycle flushes are wired', async () => {
       for (const entry of [guided, control]) {
         assert((await entry.page.locator('[data-testid="local-preview"]').count()) === 0, 'preview visible in production build with a key');
       }
       const app = readFileSync(path.join(root, 'src', 'App.tsx'), 'utf8');
       const eventsSource = readFileSync(path.join(root, 'src', 'lib', 'events.ts'), 'utf8');
       assert(app.includes("'pagehide'") && app.includes("'visibilitychange'"), 'missing lifecycle flush listeners');
-      assert(eventsSource.includes('void client.flushEvents()'), 'trackEvent does not flush immediately');
+      assert(app.includes('flushEventsSafely'), 'lifecycle listeners do not use the guarded flush helper');
+      assert(eventsSource.includes('client.flushEvents()') && eventsSource.includes('pending.catch'), 'flush failures are not guarded');
     });
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);

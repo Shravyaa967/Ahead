@@ -7,53 +7,82 @@ export interface RunwayInput {
   today?: Date;
 }
 
-function isoDay(date: Date): string {
-  return date.toISOString().slice(0, 10);
+function isISODate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/** Calendar date in the visitor's local timezone, not UTC. */
+export function localISODate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function addToDay(map: Map<string, number>, day: string, amount: number): void {
+  if (!isISODate(day) || !Number.isFinite(amount) || amount <= 0) return;
+  map.set(day, (map.get(day) ?? 0) + amount);
 }
 
 /**
- * Money stops covering listed commitments on the first date when the remaining
- * balance after all expenses and every commitment due on or before that date is
- * negative; commitments already past are counted today, and an exact tie is still covered.
+ * Money stops covering listed commitments on the first commitment date when
+ * remaining funds, minus expenses dated on or before that date and every
+ * commitment due on or before it, becomes negative. Past commitments are
+ * counted today, and an exact tie is still covered.
  */
 export function runwayDate(input: RunwayInput): string | null {
   const { commitments, expenses, funds } = input;
   if (commitments.length === 0) return null;
 
-  const today = input.today ?? new Date();
-  const todayISO = isoDay(today);
-  const spent = expenses.reduce((total, expense) => total + expense.amount, 0);
-  const remaining = funds - spent;
+  const todayISO = localISODate(input.today ?? new Date());
+  const expenseDays = new Map<string, number>();
+  expenses.forEach((expense) => addToDay(expenseDays, expense.date, expense.amount));
 
-  if (remaining <= 0) return todayISO;
+  const spentTodayAndEarlier = Array.from(expenseDays.entries()).reduce(
+    (sum, [day, amount]) => (day <= todayISO ? sum + amount : sum),
+    0,
+  );
+  if (funds - spentTodayAndEarlier <= 0) return todayISO;
 
-  const due = new Map<string, number>();
+  const dueDays = new Map<string, number>();
   commitments.forEach((commitment) => {
-    const day = commitment.dueDate < todayISO ? todayISO : commitment.dueDate;
-    due.set(day, (due.get(day) ?? 0) + commitment.amount);
+    addToDay(dueDays, commitment.dueDate < todayISO ? todayISO : commitment.dueDate, commitment.amount);
   });
 
-  const days = Array.from(due.keys()).sort();
+  const futureExpenseDays = Array.from(expenseDays.keys())
+    .filter((day) => day > todayISO)
+    .sort();
+  const commitmentDays = Array.from(dueDays.keys()).sort();
+  let spent = spentTodayAndEarlier;
+  let committed = 0;
+  let expenseIndex = 0;
 
-  const uncovered = days.find((_day, index) => {
-    let running = funds - spent;
-    for (let i = 0; i <= index; i += 1) running -= due.get(days[i]) ?? 0;
-    return running < 0;
-  });
+  for (const day of commitmentDays) {
+    while (expenseIndex < futureExpenseDays.length && futureExpenseDays[expenseIndex] <= day) {
+      spent += expenseDays.get(futureExpenseDays[expenseIndex]) ?? 0;
+      expenseIndex += 1;
+    }
+    committed += dueDays.get(day) ?? 0;
+    if (funds - spent - committed < 0) return day;
+  }
 
-  return uncovered ?? null;
+  return null;
 }
 
 export function formatDay(iso: string | null): string {
-  if (!iso) return 'no dated runway yet';
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${iso}T00:00:00Z`));
+  if (!iso || !isISODate(iso)) return 'no dated runway yet';
+  const [year, month, day] = iso.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return 'no dated runway yet';
+  }
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
 }
 
 export function todayISO(): string {
-  return isoDay(new Date());
+  return localISODate(new Date());
 }

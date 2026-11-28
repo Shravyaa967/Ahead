@@ -11,11 +11,12 @@ import {
   GUARDRAIL_METRIC_NAME,
   HYPOTHESIS,
 } from '../config';
-import type { Arm } from '../types';
+import type { Arm, ConnectionStatus } from '../types';
 
 interface ExperimentLabProps {
   identity: string;
   hasKey: boolean;
+  connection: ConnectionStatus;
   previewAllowed: boolean;
   previewArm: Arm | null;
   onPreviewArmChange: (arm: Arm | null) => void;
@@ -26,6 +27,7 @@ interface ExperimentLabProps {
 export function ExperimentLab({
   identity,
   hasKey,
+  connection,
   previewAllowed,
   previewArm,
   onPreviewArmChange,
@@ -36,8 +38,10 @@ export function ExperimentLab({
   // is a diagnostic screen and does not create an exposure.
   const flags = useFlags([FLAG_NAME]);
   const observed = flags[FLAG_NAME];
-  const value = observed?.value === GUIDED_VALUE ? GUIDED_VALUE : CONTROL_VALUE;
+  const assigned = observed?.variant ?? observed?.value;
+  const observedArm = assigned === GUIDED_VALUE ? GUIDED_VALUE : CONTROL_VALUE;
   const experiment = observed?.experiment;
+  const canObserve = hasKey && connection === 'connected' && Boolean(observed);
 
   return (
     <section className="view-stack">
@@ -45,6 +49,7 @@ export function ExperimentLab({
         <div>
           <span className="eyebrow">Experiment Lab</span>
           <h1>{EXPERIMENT_NAME}</h1>
+          <p className="muted">A read-only window into the running Flagsmith experiment.</p>
         </div>
         <button type="button" className="secondary" onClick={onNewVisitor}>
           Start as a new visitor
@@ -81,7 +86,17 @@ export function ExperimentLab({
             <span>01</span>
             <div>
               <strong>Flag decides the form</strong>
-              <p><code>{FLAG_NAME}</code> resolves to <code>{value}</code> for this visitor.</p>
+              <p>
+                {canObserve ? (
+                  <><code>{FLAG_NAME}</code> resolves to <code>{observedArm}</code> for this visitor.</>
+                ) : connection === 'connecting' ? (
+                  <>Waiting for a Flagsmith observation…</>
+                ) : connection === 'unavailable' ? (
+                  <>Flagsmith was unavailable, so no assignment was observed.</>
+                ) : (
+                  <>No live assignment is observed in this mode.</>
+                )}
+              </p>
             </div>
           </li>
           <li>
@@ -101,27 +116,62 @@ export function ExperimentLab({
           <li>
             <span>04</span>
             <div>
-              <strong>Flagsmith decides the winner</strong>
-              <p>The configured experiment compares both arms with a Bayesian model.</p>
+              <strong>Flagsmith reports the result</strong>
+              <p>The configured experiment is the source of truth; this app does not calculate a winner.</p>
             </div>
           </li>
         </ol>
         <a className="dashboard-link" href={EXPERIMENT_DASHBOARD_URL} target="_blank" rel="noreferrer">
-          Open the live experiment in Flagsmith ↗
+          Open configured experiment in Flagsmith ↗
         </a>
       </div>
 
       <div className="card">
-        <h2>Live flag state</h2>
-        <p className="muted">Observed with a read-only flag read. Opening this screen does not record an exposure.</p>
+        <div className="card-head">
+          <h2>Live observation</h2>
+          <span className="read-only-badge">Read-only · no exposure</span>
+        </div>
+        {!hasKey ? (
+          <p className="empty">Local mode. No environment key is configured, so no Flagsmith assignment is observed.</p>
+        ) : connection === 'connecting' ? (
+          <p className="empty" role="status">Waiting for Flagsmith flags before showing an observation…</p>
+        ) : connection === 'unavailable' ? (
+          <p className="empty">Flagsmith was unavailable. The form is latched to <code>{CONTROL_VALUE}</code> and no exposure was recorded.</p>
+        ) : null}
         <div className="flag-grid">
           <div><span>Identity</span><code>{identity}</code></div>
-          <div><span>Value</span><code>{value}</code></div>
-          <div><span>Enabled</span><code>{String(Boolean(observed?.enabled))}</code></div>
-          <div><span>Experiment</span><code>{experiment ? `#${experiment.id}` : 'none'}</code></div>
-          <div><span>Enrolled</span><code>{String(Boolean(experiment?.inExperiment))}</code></div>
+          <div>
+            <span>Observed arm</span>
+            <code>{canObserve ? observedArm : connection === 'unavailable' ? `${CONTROL_VALUE} (fallback)` : 'not observed'}</code>
+          </div>
+          <div><span>Enabled</span><code>{canObserve ? String(Boolean(observed?.enabled)) : 'not observed'}</code></div>
+          <div><span>Experiment</span><code>{canObserve && experiment?.id ? `#${experiment.id}` : 'not observed'}</code></div>
+          <div><span>Enrolled</span><code>{canObserve ? String(Boolean(experiment?.inExperiment)) : 'not observed'}</code></div>
           <div><span>Key configured</span><code>{String(hasKey)}</code></div>
         </div>
+      </div>
+
+      <div className="card">
+        <h2>Data boundary</h2>
+        <div className="boundary-grid">
+          <div>
+            <h3>Sent to Flagsmith</h3>
+            <ul>
+              <li>Stable visitor identity</li>
+              <li>Reserved exposure from the expense form</li>
+              <li><code>{GOAL_EVENT}</code> and <code>{GUARDRAIL_EVENT}</code> as names only</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Never sent</h3>
+            <ul>
+              <li>Amounts, categories, notes and dates</li>
+              <li>Expense or commitment IDs</li>
+              <li>Traits, values or other financial data</li>
+            </ul>
+          </div>
+        </div>
+        <p className="muted">Planner data stays in this browser. Opening this Lab reads a flag; it does not create an exposure.</p>
       </div>
 
       <div className="card">

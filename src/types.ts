@@ -20,3 +20,4 @@ export interface Commitment {
 
 export type View = 'overview' | 'expenses' | 'commitments' | 'lab';
 export type Arm = 'control' | 'guided';
+export type ConnectionStatus = 'local' | 'connecting' | 'connected' | 'unavailable';

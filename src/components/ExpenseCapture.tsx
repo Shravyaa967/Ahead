@@ -3,7 +3,8 @@ import type { FormEvent } from 'react';
 import { useExperiment } from '@flagsmith/flagsmith/react';
 import { CONTROL_VALUE, FLAG_NAME, GUIDED_VALUE } from '../config';
 import type { Arm } from '../types';
-import { useExperimentReadiness } from '../lib/useExperimentReadiness';
+import { todayISO } from '../lib/runway';
+import type { Readiness } from '../lib/useExperimentReadiness';
 
 export interface ExpenseInput {
   amount: number;
@@ -16,6 +17,7 @@ interface ExpenseCaptureProps {
   identity: string;
   hasKey: boolean;
   isDev: boolean;
+  readiness: Readiness;
   previewArm: Arm | null;
   onPreviewArmChange: (arm: Arm | null) => void;
   previewActive: boolean;
@@ -35,12 +37,15 @@ interface FormProps {
 function CaptureForm({ guided, onSave, runwayFor, hasCommitments }: FormProps) {
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState('Food');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayISO);
   const [note, setNote] = useState('');
 
   const parsedAmount = Number(amount);
   const validAmount = Number.isFinite(parsedAmount) && parsedAmount > 0;
-  const previewDate = useMemo(() => runwayFor(validAmount ? parsedAmount : 0), [runwayFor, validAmount, parsedAmount]);
+  const previewDate = useMemo(
+    () => runwayFor(validAmount ? parsedAmount : 0),
+    [runwayFor, validAmount, parsedAmount],
+  );
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -48,7 +53,7 @@ function CaptureForm({ guided, onSave, runwayFor, hasCommitments }: FormProps) {
     onSave({ amount: parsedAmount, category, date, note: note.trim() });
     setAmount('');
     setCategory('Food');
-    setDate(new Date().toISOString().slice(0, 10));
+    setDate(todayISO());
     setNote('');
   };
 
@@ -88,7 +93,7 @@ function CaptureForm({ guided, onSave, runwayFor, hasCommitments }: FormProps) {
   const noteField = (
     <label>
       Note (optional)
-      <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Optional" />
+      <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Optional" maxLength={300} />
     </label>
   );
 
@@ -105,9 +110,9 @@ function CaptureForm({ guided, onSave, runwayFor, hasCommitments }: FormProps) {
             <p>Start with what you spent. The dated runway updates as you type.</p>
           </div>
           {amountField}
-          <div className="runway-preview" data-testid="runway-preview">
+          <div className="runway-preview" data-testid="runway-preview" aria-live="polite">
             <span className="runway-label">Live dated runway</span>
-            <strong data-testid="runway-date">{previewDate}</strong>
+            <strong data-testid="runway-date" aria-atomic="true">{previewDate}</strong>
             <small>
               {hasCommitments
                 ? `Includes ${validAmount ? `the ${parsedAmount} you are entering and ` : ''}your saved expenses and commitments.`
@@ -151,8 +156,8 @@ function RemoteCapture(props: ExpenseCaptureProps) {
   );
 }
 
+/** The single useExperiment surface. It is mounted once per visitor identity. */
 export function ExpenseCapture(props: ExpenseCaptureProps) {
-  const readiness = useExperimentReadiness(props.identity);
   const preview = props.previewArm ?? CONTROL_VALUE;
 
   if (props.previewActive) {
@@ -210,11 +215,11 @@ export function ExpenseCapture(props: ExpenseCaptureProps) {
     );
   }
 
-  if (readiness === 'waiting') {
-    return <div className="loading-form" data-testid="form-loading">Preparing expense form…</div>;
+  if (props.readiness === 'waiting') {
+    return <div className="loading-form" data-testid="form-loading" role="status">Preparing expense form…</div>;
   }
 
-  if (readiness === 'control') {
+  if (props.readiness === 'control') {
     return (
       <>
         <CaptureForm

@@ -11,16 +11,17 @@
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run",
     "verify": "node scripts/verify.mjs",
+    "check": "npm run typecheck && npm test && npm run verify && npm run simulate -- --dry-run --users 300 --seed 1",
     "simulate": "node scripts/simulate-traffic.mjs",
     "record:demo": "node scripts/record-demo.mjs"
   },
   "dependencies": {
     "@flagsmith/flagsmith": "^12.4.0",
-    "@flagsmith/nodejs": "^9.1.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@flagsmith/nodejs": "^9.1.0",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
@@ -35,6 +36,6 @@
     "vitest": "^5.1.2"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   }
 }

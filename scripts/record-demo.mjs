@@ -8,6 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const base = 'http://127.0.0.1:4174';
 const outDir = path.join(root, 'docs');
 const outFile = path.join(outDir, 'demo.webm');
+const videoDir = path.join(root, 'test-results', 'demo-video');
 
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -28,6 +29,7 @@ async function waitForServer() {
 
 async function main() {
   mkdirSync(outDir, { recursive: true });
+  mkdirSync(videoDir, { recursive: true });
   const vite = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
   const server = spawn(process.execPath, [vite, 'preview', '--host', '127.0.0.1', '--port', '4174', '--strictPort'], {
     cwd: root,
@@ -39,11 +41,12 @@ async function main() {
     browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      recordVideo: { dir: outDir, size: { width: 1280, height: 800 } },
+      recordVideo: { dir: videoDir, size: { width: 1280, height: 800 } },
     });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    page.on('dialog', (dialog) => void dialog.accept());
 
     await page.goto(base, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="assignment"]').waitFor({ timeout: 10000 });
@@ -63,7 +66,7 @@ async function main() {
     await page.getByLabel('Available funds').fill('100');
     await page.locator('[data-testid="nav-commitments"]').click();
     await page.getByLabel('Name').fill('Rent');
-    await page.getByLabel('Amount').fill('60');
+    await page.locator('form.inline-form').getByLabel('Amount').fill('60');
     const due = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     await page.getByLabel('Due date').fill(due);
     await page.locator('form.inline-form button[type="submit"]').click();

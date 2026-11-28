@@ -4,6 +4,7 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   verify:
@@ -33,8 +34,3 @@ jobs:
 
       - name: Deterministic traffic runner dry run
         run: npm run simulate -- --dry-run --users 300 --seed 1
-
-      - name: Production build
-        run: npm run build
-        env:
-          VITE_FLAGSMITH_ENVIRONMENT_KEY: ci-dummy-environment-key
