@@ -7,7 +7,7 @@ Checked against the official WeMakeDevs **Toggle Wars: The Flagsmith Experimenta
 - [Resources](https://www.wemakedevs.org/hackathons/flagsmith/resources)
 - [Schedule](https://www.wemakedevs.org/hackathons/flagsmith/schedule)
 
-This is a project-readiness audit, not a submission. No registration, deployment, public repository or submission is claimed.
+This is a project-readiness audit, not a submission. The public repository and deployment are in place; no registration or submission is claimed.
 
 ## Track 01 fit
 
@@ -19,7 +19,7 @@ Official Track 01 (“Test Something Real”) asks for an app with one well-run 
 | Clear hypothesis | Exact required hypothesis stored in `src/config.ts` and in Flagsmith |
 | Versions behind a flag | `control` default value and keyed `guided` variation on `expense_capture_flow` |
 | Metric from real events | `first_expense_saved` primary, `expense_quick_undo` guardrail, both name-only product events |
-| Explainable result | Decision rule documented; no result claimed because the experiment is not started |
+| Explainable result | Decision rule documented; experiment is running and no result is claimed before the decision window closes |
 | Simulated traffic allowed | Optional deterministic runner provided; rates labelled runner inputs, not findings |
 
 ## House rules
@@ -33,7 +33,7 @@ Official Track 01 (“Test Something Real”) asks for an app with one well-run 
 | Flagsmith must be core to the project | Yes: flag decides the form, `useExperiment` records exposure, events feed metrics |
 | Frameworks, libraries, public APIs/datasets allowed | Yes |
 | AI assistants allowed; submitter must understand the code | Yes; README and source explain the wiring |
-| Public GitHub repo, README with setup + Flagsmith usage, short demo video | Public repo `Shravyaa967/Ahead`, README and `docs/demo.webm` done; final push pending GitHub authentication |
+| Public GitHub repo, README with setup + Flagsmith usage, short demo video | Public repo `Shravyaa967/Ahead` pushed, README and `docs/demo.webm` done; live at <https://shravyaa967.github.io/Ahead/> |
 | Online and free to enter | No action needed |
 | Ownership agreed inside the team | User owns the work; MIT `LICENSE` included |
 | Respect, no plagiarism or judging tampering | No issue identified |
@@ -57,14 +57,16 @@ Done:
 - 11/11 Playwright wiring assertions, typecheck, unit tests and build passing.
 - README with setup, Flagsmith usage, verification, simulator and decision rule.
 - MIT license, CI verification workflow and GitHub Pages deployment workflow.
-- Public GitHub repository `Shravyaa967/Ahead` created by the user.
+- Public GitHub repository `Shravyaa967/Ahead` pushed with commits authored as `SHRAVYA <shravyaa967@gmail.com>`.
+- GitHub Actions secret `VITE_FLAGSMITH_ENVIRONMENT_KEY` configured; latest Verify and Deploy workflows succeeded.
+- Live deployment at <https://shravyaa967.github.io/Ahead/>.
 - Short demo video recorded at `docs/demo.webm`.
 
 Pending, requiring explicit user action or approval:
 
-- Finish GitHub authentication so the local commit can be pushed.
-- Add the client-side environment key as a GitHub Actions secret so the Pages build uses the live Flagsmith project.
-- Register the team on the WeMakeDevs site, deploy the app and drive traffic.
-- Submit before 20:00 IST on 29 November 2026.
+- Register the team on the WeMakeDevs site if registration is not already complete.
+- Drive traffic and let the running experiment collect data.
+- Apply the documented decision rule when results are available.
+- Submit before 20:00 IST on 29 November 2026, with explicit approval.
 
 No experiment outcomes or screenshots are asserted here.
