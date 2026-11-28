@@ -1,0 +1,40 @@
+name: Verify
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Chromium for wiring verification
+        run: npx playwright install chromium --with-deps
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Flagsmith wiring verification
+        run: npm run verify
+
+      - name: Deterministic traffic runner dry run
+        run: npm run simulate -- --dry-run --users 300 --seed 1
+
+      - name: Production build
+        run: npm run build
+        env:
+          VITE_FLAGSMITH_ENVIRONMENT_KEY: ci-dummy-environment-key
