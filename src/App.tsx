@@ -45,7 +45,7 @@ function asCategory(value: string): Category {
 }
 
 function money(value: number): string {
-  return new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(value);
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value);
 }
 
 export default function App() {

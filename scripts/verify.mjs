@@ -252,6 +252,10 @@ async function main() {
       await control.page.locator('form[data-arm="control"]').waitFor({ timeout: 4000 });
       assert((await control.page.locator('[data-testid="runway-preview"]').count()) === 0, 'control showed a guided preview');
       assert((await control.page.locator('.guided-intro').count()) === 0, 'control showed the guided intro');
+      assert(
+        (await control.page.locator('[data-testid="funds-total"]').textContent())?.startsWith('₹'),
+        'currency is not Indian rupees',
+      );
     });
 
     await check('06 guided form updates a live dated runway as amount is typed', async () => {
