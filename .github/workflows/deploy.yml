@@ -31,7 +31,7 @@ jobs:
       - name: Build
         run: npm run build
         env:
-          VITE_FLAGSMITH_ENVIRONMENT_KEY: ${{ vars.VITE_FLAGSMITH_ENVIRONMENT_KEY }}
+          VITE_FLAGSMITH_ENVIRONMENT_KEY: ${{ secrets.VITE_FLAGSMITH_ENVIRONMENT_KEY }}
 
       - uses: actions/configure-pages@v5
 
