@@ -5,7 +5,7 @@
 **Result snapshot read:** 28 Nov 2026, 17:00 UTC from the Flagsmith dashboard  
 **Dashboard:** <https://app.flagsmith.com/project/56917/environment/6rukFXuGSdMdUcuD3ArL4k/experiments/1734>
 
-> This is a dated snapshot of what the Flagsmith dashboard showed. The dashboard is authoritative. No result in this document was calculated by the app or invented for the submission. Experiment `1624` was an earlier, completed run with only two enrolled visitors and no computed statistics; it was superseded by `1734`.
+> This is a dated snapshot of what the Flagsmith dashboard showed. The dashboard is authoritative. No result in this document was calculated by the app or invented for any report. Experiment `1624` was an earlier, completed run with only two enrolled visitors and no computed statistics; it was superseded by `1734`.
 
 ## What was tested
 
