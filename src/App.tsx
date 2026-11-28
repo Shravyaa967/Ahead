@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import {
   CATEGORIES,
   EXPERIMENT_DASHBOARD_URL,
+  EXPERIMENT_RESULT_URL,
   GOAL_EVENT,
   GUARDRAIL_EVENT,
   QUICK_UNDO_WINDOW_MS,
@@ -11,6 +12,7 @@ import type { Category, Commitment, ConnectionStatus, Expense, View } from './ty
 import { ExpenseCapture } from './components/ExpenseCapture';
 import type { ExpenseInput } from './components/ExpenseCapture';
 import { ExperimentLab } from './components/ExperimentLab';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { clearSentEventMemory, flushEventsSafely, sendEventOnce } from './lib/events';
 import { client, hasFlagsmithKey, isDevBuild } from './lib/flagsmith';
 import { getIdentity, makeId, rotateIdentity } from './lib/identity';
@@ -24,6 +26,7 @@ import {
   persistCommitments,
   persistExpenses,
   persistFunds,
+  storageWriteBlocked,
 } from './lib/storage';
 
 const VIEWS: { id: View; label: string }[] = [
@@ -35,9 +38,9 @@ const VIEWS: { id: View; label: string }[] = [
 
 const CONNECTION_LABELS: Record<ConnectionStatus, string> = {
   local: 'Local mode',
-  connecting: 'Connecting to Flagsmith',
-  connected: 'Flagsmith connected',
-  unavailable: 'Control fallback active',
+  connecting: 'Checking experiment',
+  connected: 'Experiment active',
+  unavailable: 'Standard fallback',
 };
 
 function asCategory(value: string): Category {
@@ -54,7 +57,7 @@ export default function App() {
   const [expenses, setExpenses] = useState<Expense[]>(loadExpenses);
   const [commitments, setCommitments] = useState<Commitment[]>(loadCommitments);
   const [funds, setFunds] = useState(loadFunds);
-  const [fundsDraft, setFundsDraft] = useState(() => String(loadFunds()));
+  const [fundsDraft, setFundsDraft] = useState(() => String(funds));
   const [fundsError, setFundsError] = useState('');
   const [previewArm, setPreviewArm] = useState<'control' | 'guided' | null>(null);
   const [previewMessage, setPreviewMessage] = useState('');
@@ -63,6 +66,10 @@ export default function App() {
   const [commitmentAmount, setCommitmentAmount] = useState('');
   const [commitmentDate, setCommitmentDate] = useState(todayISO);
   const [commitmentError, setCommitmentError] = useState('');
+  const [storageBlocked, setStorageBlocked] = useState(storageWriteBlocked);
+  const [announcement, setAnnouncement] = useState('');
+  const [pendingRemoval, setPendingRemoval] = useState<{ id: string; name: string } | null>(null);
+  const [resetRequested, setResetRequested] = useState(false);
 
   const previewAllowed = !hasFlagsmithKey || isDevBuild;
   const previewActive = previewAllowed && previewArm !== null;
@@ -74,6 +81,8 @@ export default function App() {
       : readiness === 'control'
         ? 'unavailable'
         : 'connecting';
+  // Conversions are only attributable when the form recorded a real exposure.
+  const canMeasure = connection === 'connected' && !previewActive;
 
   useEffect(() => {
     const onHide = () => flushEventsSafely();
@@ -91,6 +100,12 @@ export default function App() {
   useEffect(() => persistExpenses(expenses), [expenses]);
   useEffect(() => persistCommitments(commitments), [commitments]);
   useEffect(() => persistFunds(funds), [funds]);
+  useEffect(() => setStorageBlocked(storageWriteBlocked()), [expenses, commitments, funds]);
+  useEffect(() => {
+    if (!announcement) return undefined;
+    const timer = window.setTimeout(() => setAnnouncement(''), 4000);
+    return () => window.clearTimeout(timer);
+  }, [announcement]);
 
   const runwayFor = useCallback(
     (additionalSpend: number) => {
@@ -148,20 +163,32 @@ export default function App() {
         savedAt: Date.now(),
       };
       setExpenses((previous) => [expense, ...previous]);
-      if (!previewActive) sendEventOnce(GOAL_EVENT);
-      else setPreviewMessage('Saved locally in preview. No Flagsmith event was sent.');
+      if (canMeasure) {
+        sendEventOnce(GOAL_EVENT);
+        setAnnouncement('Expense saved. Your coverage date has been updated.');
+      } else if (previewActive) {
+        setPreviewMessage('Saved locally in preview. No Flagsmith event was sent.');
+      } else {
+        setAnnouncement('Expense saved locally. This visit is not counted in the experiment.');
+      }
     },
-    [previewActive],
+    [canMeasure, previewActive],
   );
 
   const undoExpense = useCallback(
     (expense: Expense) => {
       setExpenses((previous) => previous.filter((item) => item.id !== expense.id));
       const withinWindow = Date.now() - expense.savedAt <= QUICK_UNDO_WINDOW_MS;
-      if (withinWindow && !previewActive) sendEventOnce(GUARDRAIL_EVENT);
-      else if (withinWindow) setPreviewMessage('Undone in preview. No Flagsmith event was sent.');
+      if (withinWindow && canMeasure) {
+        sendEventOnce(GUARDRAIL_EVENT);
+        setAnnouncement('Expense undone.');
+      } else if (withinWindow && previewActive) {
+        setPreviewMessage('Undone in preview. No Flagsmith event was sent.');
+      } else {
+        setAnnouncement('Expense undone. This visit is not counted in the experiment.');
+      }
     },
-    [previewActive],
+    [canMeasure, previewActive],
   );
 
   const updateFunds = useCallback((raw: string) => {
@@ -190,18 +217,27 @@ export default function App() {
     ]);
     setCommitmentName('');
     setCommitmentAmount('');
+    setAnnouncement('Commitment added. Your coverage date has been recalculated.');
   };
 
   const removeCommitment = (id: string) => {
-    if (!window.confirm('Remove this commitment? The dated runway will be recalculated.')) return;
-    setCommitments((previous) => previous.filter((item) => item.id !== id));
+    const target = commitments.find((item) => item.id === id);
+    if (target) setPendingRemoval({ id, name: target.name });
+  };
+
+  const confirmRemoval = () => {
+    if (!pendingRemoval) return;
+    setCommitments((previous) => previous.filter((item) => item.id !== pendingRemoval.id));
+    setAnnouncement(`${pendingRemoval.name} removed. Your coverage date has been recalculated.`);
+    setPendingRemoval(null);
   };
 
   const startNewVisitor = () => {
-    const confirmed = window.confirm(
-      'Start as a new visitor? This clears the expenses, commitments and funds stored in this browser and assigns a new experiment identity.',
-    );
-    if (!confirmed) return;
+    setResetRequested(true);
+  };
+
+  const confirmNewVisitor = () => {
+    setResetRequested(false);
     clearPlannerData();
     clearSentEventMemory();
     const nextIdentity = rotateIdentity();
@@ -215,6 +251,7 @@ export default function App() {
     setPreviewArm(null);
     setPreviewMessage('');
     setView('overview');
+    setAnnouncement('New visitor started. Local planner data was cleared.');
     if (hasFlagsmithKey) void client.identify(nextIdentity).catch(() => undefined);
   };
 
@@ -223,9 +260,7 @@ export default function App() {
   const capture = (
     <ExpenseCapture
       key={identity}
-      identity={identity}
       hasKey={hasFlagsmithKey}
-      isDev={isDevBuild}
       readiness={readiness}
       previewArm={previewArm}
       onPreviewArmChange={setPreviewArm}
@@ -292,8 +327,8 @@ export default function App() {
   const runwayExplanation = commitments.length === 0
     ? 'Add a commitment to get a dated runway.'
     : overviewRunway === 'no dated runway yet'
-      ? 'All listed commitments are covered at this spending rate.'
-      : `Money stops covering commitments on ${overviewRunway}.`;
+      ? 'All listed commitments are covered by what you have entered.'
+      : `Recorded bills first stop being fully covered on ${overviewRunway}.`;
 
   return (
     <div className="app-shell">
@@ -303,7 +338,7 @@ export default function App() {
           <span className="brand-mark">A</span>
           <div>
             <strong>Ahead</strong>
-            <small>Know where your money runs out</small>
+            <small>Know which bills stay covered</small>
           </div>
         </div>
         <div className="topbar-actions">
@@ -312,7 +347,7 @@ export default function App() {
             {CONNECTION_LABELS[connection]}
           </span>
           <button type="button" className="ghost small" onClick={() => setView('lab')}>
-            Session details
+            Experiment details
           </button>
         </div>
       </header>
@@ -332,16 +367,25 @@ export default function App() {
         ))}
       </nav>
 
-      <main id="main-content">
+      {storageBlocked && (
+        <div className="notice" role="alert">
+          Browser storage is blocked here. Changes will disappear when you close this tab.
+        </div>
+      )}
+
+      <main id="main-content" tabIndex={-1}>
+        <div className={`app-status ${announcement ? 'visible' : ''}`} role="status" aria-live="polite">
+          {announcement}
+        </div>
         <section className="view-stack capture-region" hidden={!captureView}>
           <header className="view-heading">
             <div>
               <span className="eyebrow">{view === 'overview' ? 'Overview' : 'Expenses'}</span>
-              <h1>{view === 'overview' ? 'Your money, dated.' : 'Guided capture'}</h1>
+              <h1>{view === 'overview' ? 'Your money, dated.' : 'Record an expense'}</h1>
               <p className="muted">
                 {view === 'overview'
-                  ? 'Everything stays in this browser. No account, no sample data, no financial details sent to Flagsmith.'
-                  : 'The form you are shown is decided by the Flagsmith experiment, with a safe control fallback.'}
+                  ? 'Your expense details stay in this browser. A random visitor ID and anonymous experiment events go to Flagsmith.'
+                  : 'The form you see is chosen by Flagsmith, with a safe standard fallback.'}
               </p>
             </div>
           </header>
@@ -432,7 +476,7 @@ export default function App() {
                 <span className="count">{commitments.length} · {money(commitmentTotal)} total</span>
               </div>
               {commitments.length === 0 ? (
-                <p className="empty">No commitments yet. Add one to see when money runs out.</p>
+                <p className="empty">No commitments yet. Add one to see which bills stay covered.</p>
               ) : (
                 <ul className="rows">
                   {sortedCommitments.map((item) => {
@@ -465,7 +509,6 @@ export default function App() {
 
         {view === 'lab' && (
           <ExperimentLab
-            identity={identity}
             hasKey={hasFlagsmithKey}
             connection={connection}
             previewAllowed={previewAllowed}
@@ -478,9 +521,37 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        <span>Planner data stays in this browser. No account, no server.</span>
-        <a href={EXPERIMENT_DASHBOARD_URL} target="_blank" rel="noreferrer">Experiment dashboard ↗</a>
+        <span>Expense details stay in this browser. No account, no financial upload.</span>
+        <div className="footer-links">
+          <a href={EXPERIMENT_RESULT_URL} target="_blank" rel="noreferrer">
+            Read the experiment result<span className="sr-only"> (opens in a new tab)</span>
+          </a>
+          <a href={EXPERIMENT_DASHBOARD_URL} target="_blank" rel="noreferrer">
+            Flagsmith dashboard<span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </div>
       </footer>
+
+      {pendingRemoval && (
+        <ConfirmDialog
+          title="Remove this commitment?"
+          description={`Removing ${pendingRemoval.name} will recalculate the coverage date. This cannot be undone.`}
+          confirmLabel="Remove commitment"
+          danger
+          onConfirm={confirmRemoval}
+          onCancel={() => setPendingRemoval(null)}
+        />
+      )}
+      {resetRequested && (
+        <ConfirmDialog
+          title="Start as a new visitor?"
+          description="This clears the expenses, commitments, funds and sent-event markers stored in this browser, and assigns a new random visitor identifier."
+          confirmLabel="Reset and start"
+          danger
+          onConfirm={confirmNewVisitor}
+          onCancel={() => setResetRequested(false)}
+        />
+      )}
     </div>
   );
 }

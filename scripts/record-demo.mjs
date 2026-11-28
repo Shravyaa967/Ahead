@@ -14,6 +14,30 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function caption(page, title, body, duration = 1500) {
+  await page.evaluate(({ title: heading, body: copy }) => {
+    document.getElementById('demo-caption')?.remove();
+    const layer = document.createElement('div');
+    layer.id = 'demo-caption';
+    layer.style.cssText = [
+      'position:fixed',
+      'inset:0',
+      'z-index:9999',
+      'display:grid',
+      'place-items:center',
+      'padding:2rem',
+      'background:rgba(12,24,16,0.78)',
+      'color:#fff',
+      'text-align:center',
+      'font-family:Inter,system-ui,sans-serif',
+    ].join(';');
+    layer.innerHTML = `<div style="max-width:720px"><p style="letter-spacing:.14em;text-transform:uppercase;color:#b9dfc6;font-size:.8rem;font-weight:700;margin:0 0 .8rem">${heading}</p><p style="font-size:1.7rem;line-height:1.4;margin:0;font-weight:700">${copy}</p></div>`;
+    document.body.appendChild(layer);
+  }, { title, body });
+  await delay(duration);
+  await page.evaluate(() => document.getElementById('demo-caption')?.remove());
+}
+
 async function waitForServer() {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     try {
@@ -50,18 +74,35 @@ async function main() {
 
     await page.goto(base, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="assignment"]').waitFor({ timeout: 10000 });
-    await delay(1200);
+    await caption(
+      page,
+      'The problem',
+      'Budgets show totals after you spend. Ahead dates the bills your money still covers before you spend.',
+    );
+    await delay(600);
 
-    // Rotate real Flagsmith identities until the running experiment assigns guided.
+    // Rotate real Flagsmith identities until Flagsmith assigns the guided form.
     for (let attempt = 0; attempt < 12; attempt += 1) {
       await page.locator('[data-testid="nav-lab"]').click();
       await page.getByRole('button', { name: 'Start as a new visitor' }).click();
-      await page.locator('[data-testid="assignment"]').waitFor({ timeout: 10000 });
+      await page.getByTestId('confirm-action').click();
+      await page.waitForFunction(
+        () => /Your experience: (Guided|Standard)/.test(
+          document.querySelector('[data-testid="assignment"]')?.textContent ?? '',
+        ),
+        undefined,
+        { timeout: 10000 },
+      );
       const assignment = await page.locator('[data-testid="assignment"]').textContent();
-      if (assignment?.includes('guided')) break;
+      if (/guided/i.test(assignment ?? '')) break;
       if (attempt === 11) throw new Error(`no guided assignment after ${attempt + 1} visitors`);
     }
-    await delay(1000);
+    await caption(
+      page,
+      'Flagsmith decides the form',
+      'One flag, two experiences. Only the form that is actually shown records an exposure.',
+    );
+    await delay(600);
 
     await page.getByLabel('Available funds').fill('100');
     await page.locator('[data-testid="nav-commitments"]').click();
@@ -73,6 +114,12 @@ async function main() {
     await delay(1000);
 
     await page.locator('[data-testid="nav-overview"]').click();
+    await caption(
+      page,
+      'Guided experience',
+      'Amount first. The coverage date updates live while the expense is being entered.',
+      1200,
+    );
     await page.locator('[data-testid="amount-input"]').fill('20');
     await delay(900);
     await page.locator('[data-testid="amount-input"]').fill('50');
@@ -86,7 +133,13 @@ async function main() {
 
     await page.locator('[data-testid="nav-lab"]').click();
     await page.locator('.hypothesis').waitFor();
-    await delay(1400);
+    await caption(
+      page,
+      'Published result snapshot',
+      '312 simulated visitors. Guided led 71.6% to 60.8%, but the 95% interval crosses zero and the four-day window is unmet. Inconclusive.',
+      1800,
+    );
+    await delay(600);
 
     if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`);
     const video = page.video();

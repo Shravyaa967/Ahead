@@ -10,6 +10,11 @@ import {
 import type { Category, Commitment, Expense } from '../types';
 
 const memory = new Map<string, string>();
+let writeBlocked = false;
+
+export function storageWriteBlocked(): boolean {
+  return writeBlocked;
+}
 
 export function safeGet(key: string): string | null {
   // Memory wins over a stale localStorage value when a write was blocked.
@@ -26,8 +31,10 @@ export function safeSet(key: string, value: string): void {
   memory.set(key, value);
   try {
     window.localStorage.setItem(key, value);
+    writeBlocked = false;
   } catch {
-    // Keep the in-memory copy only.
+    // Keep the in-memory copy only and let the UI explain the consequence.
+    writeBlocked = true;
   }
 }
 

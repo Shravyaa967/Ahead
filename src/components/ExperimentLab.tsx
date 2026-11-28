@@ -3,6 +3,7 @@ import {
   CONTROL_VALUE,
   EXPERIMENT_DASHBOARD_URL,
   EXPERIMENT_NAME,
+  EXPERIMENT_RESULT_URL,
   FLAG_NAME,
   GOAL_EVENT,
   GOAL_METRIC_NAME,
@@ -10,11 +11,21 @@ import {
   GUARDRAIL_EVENT,
   GUARDRAIL_METRIC_NAME,
   HYPOTHESIS,
+  RESULT_CHANCE_TO_BEST,
+  RESULT_CONTROL_RATE,
+  RESULT_CREDIBLE_INTERVAL,
+  RESULT_DECISION,
+  RESULT_DELIVERY,
+  RESULT_ENROLLED,
+  RESULT_GUIDED_RATE,
+  RESULT_LIFT,
+  RESULT_SNAPSHOT_DATE,
+  RESULT_STATUS,
+  RESULT_SUMMARY,
 } from '../config';
 import type { Arm, ConnectionStatus } from '../types';
 
 interface ExperimentLabProps {
-  identity: string;
   hasKey: boolean;
   connection: ConnectionStatus;
   previewAllowed: boolean;
@@ -25,7 +36,6 @@ interface ExperimentLabProps {
 }
 
 export function ExperimentLab({
-  identity,
   hasKey,
   connection,
   previewAllowed,
@@ -40,8 +50,18 @@ export function ExperimentLab({
   const observed = flags[FLAG_NAME];
   const assigned = observed?.variant ?? observed?.value;
   const observedArm = assigned === GUIDED_VALUE ? GUIDED_VALUE : CONTROL_VALUE;
-  const experiment = observed?.experiment;
   const canObserve = hasKey && connection === 'connected' && Boolean(observed);
+  const experienceName = observedArm === GUIDED_VALUE ? 'Guided' : 'Standard';
+
+  const observationCopy = !hasKey
+    ? 'Local mode. No key is configured, so the standard form is shown and nothing is sent to Flagsmith.'
+    : connection === 'connecting'
+      ? 'Checking your experience with Flagsmith…'
+      : connection === 'unavailable'
+        ? 'The experiment service did not respond, so the standard form is shown. This visit was not counted.'
+        : canObserve
+          ? `Flagsmith selected the ${experienceName.toLowerCase()} form for this browser.`
+          : 'No live assignment is available in this mode.';
 
   return (
     <section className="view-stack">
@@ -49,125 +69,159 @@ export function ExperimentLab({
         <div>
           <span className="eyebrow">Experiment Lab</span>
           <h1>{EXPERIMENT_NAME}</h1>
-          <p className="muted">A read-only window into the running Flagsmith experiment.</p>
+          <p className="muted">How Flagsmith chooses the form, and where the result is read.</p>
         </div>
-        <button type="button" className="secondary" onClick={onNewVisitor}>
-          Start as a new visitor
-        </button>
+        <span className="read-only-badge">Read-only · no exposure</span>
       </header>
 
-      <div className="card">
-        <h2>Hypothesis</h2>
-        <p className="hypothesis">{HYPOTHESIS}</p>
-        <dl className="contract">
-          <div>
-            <dt>Flag</dt>
-            <dd><code>{FLAG_NAME}</code></dd>
-          </div>
-          <div>
-            <dt>Arms</dt>
-            <dd><code>{CONTROL_VALUE}</code> / <code>{GUIDED_VALUE}</code></dd>
-          </div>
-          <div>
-            <dt>Primary metric</dt>
-            <dd>{GOAL_METRIC_NAME} — occurrence up on <code>{GOAL_EVENT}</code></dd>
-          </div>
-          <div>
-            <dt>Guardrail</dt>
-            <dd>{GUARDRAIL_METRIC_NAME} — occurrence down on <code>{GUARDRAIL_EVENT}</code></dd>
-          </div>
-        </dl>
+      <div className="card experience-card" data-testid="lab-experience">
+        <span className="eyebrow">Your experience</span>
+        <div className="experience-line">
+          <strong>{canObserve ? experienceName : connection === 'unavailable' ? 'Standard' : 'Not assigned yet'}</strong>
+          <span>{canObserve ? (observedArm === GUIDED_VALUE ? 'Guided capture' : 'Standard capture') : 'No live assignment'}</span>
+        </div>
+        <p>{observationCopy}</p>
       </div>
 
       <div className="card">
-        <h2>Experiment flow</h2>
+        <span className="eyebrow">What we are testing</span>
+        <h2>One form, two experiences</h2>
+        <p className="muted">
+          The A/B test compares <strong>Standard</strong> (control) with <strong>Guided</strong>.
+          The guided form puts the amount first and updates the dated runway while it is typed.
+        </p>
+        <p className="target-label">Target being tested — not an observed result</p>
+        <p className="hypothesis">{HYPOTHESIS}</p>
+        <dl className="contract">
+          <div>
+            <dt>Primary measure</dt>
+            <dd>{GOAL_METRIC_NAME} — did the visitor save an expense?</dd>
+          </div>
+          <div>
+            <dt>Guardrail</dt>
+            <dd>{GUARDRAIL_METRIC_NAME} — did the visitor immediately undo it?</dd>
+          </div>
+        </dl>
+        <details className="technical-details">
+          <summary>Technical contract</summary>
+          <dl className="contract">
+            <div>
+              <dt>Flag</dt>
+              <dd><code>{FLAG_NAME}</code></dd>
+            </div>
+            <div>
+              <dt>Arms</dt>
+              <dd><code>{CONTROL_VALUE}</code> / <code>{GUIDED_VALUE}</code></dd>
+            </div>
+            <div>
+              <dt>Events</dt>
+              <dd><code>{GOAL_EVENT}</code> and <code>{GUARDRAIL_EVENT}</code>, names only</dd>
+            </div>
+          </dl>
+        </details>
+      </div>
+
+      <div className="card">
+        <span className="eyebrow">How the experiment runs</span>
+        <h2>Assignment to decision</h2>
         <ol className="experiment-flow">
           <li>
             <span>01</span>
             <div>
-              <strong>Flag decides the form</strong>
-              <p>
-                {canObserve ? (
-                  <><code>{FLAG_NAME}</code> resolves to <code>{observedArm}</code> for this visitor.</>
-                ) : connection === 'connecting' ? (
-                  <>Waiting for a Flagsmith observation…</>
-                ) : connection === 'unavailable' ? (
-                  <>Flagsmith was unavailable, so no assignment was observed.</>
-                ) : (
-                  <>No live assignment is observed in this mode.</>
-                )}
-              </p>
+              <strong>Flagsmith assigns the form</strong>
+              <p>A stable, random visitor identifier decides Standard or Guided once.</p>
             </div>
           </li>
           <li>
             <span>02</span>
             <div>
-              <strong>Exposure follows the form</strong>
-              <p>Only the expense form records the reserved exposure event; this Lab never does.</p>
+              <strong>The form records the exposure</strong>
+              <p>Only the form being shown records the reserved exposure event. This Lab never does.</p>
             </div>
           </li>
           <li>
             <span>03</span>
             <div>
-              <strong>Events measure behaviour</strong>
-              <p><code>{GOAL_EVENT}</code> and <code>{GUARDRAIL_EVENT}</code> are sent by name only.</p>
+              <strong>Events measure the behaviour</strong>
+              <p>Saving and quick undo send two anonymous event names with the same identifier.</p>
             </div>
           </li>
           <li>
             <span>04</span>
             <div>
-              <strong>Flagsmith reports the result</strong>
-              <p>The configured experiment is the source of truth; this app does not calculate a winner.</p>
+              <strong>The result is read in Flagsmith</strong>
+              <p>Win probability, lift and the 95% credible interval are calculated there, not in this app.</p>
             </div>
           </li>
         </ol>
-        <a className="dashboard-link" href={EXPERIMENT_DASHBOARD_URL} target="_blank" rel="noreferrer">
-          Open configured experiment in Flagsmith ↗
-        </a>
       </div>
 
-      <div className="card">
+      <div className="card result-card" data-testid="result-inconclusive">
         <div className="card-head">
-          <h2>Live observation</h2>
-          <span className="read-only-badge">Read-only · no exposure</span>
-        </div>
-        {!hasKey ? (
-          <p className="empty">Local mode. No environment key is configured, so no Flagsmith assignment is observed.</p>
-        ) : connection === 'connecting' ? (
-          <p className="empty" role="status">Waiting for Flagsmith flags before showing an observation…</p>
-        ) : connection === 'unavailable' ? (
-          <p className="empty">Flagsmith was unavailable. The form is latched to <code>{CONTROL_VALUE}</code> and no exposure was recorded.</p>
-        ) : null}
-        <div className="flag-grid">
-          <div><span>Identity</span><code>{identity}</code></div>
           <div>
-            <span>Observed arm</span>
-            <code>{canObserve ? observedArm : connection === 'unavailable' ? `${CONTROL_VALUE} (fallback)` : 'not observed'}</code>
+            <span className="eyebrow">Published result snapshot</span>
+            <h2>Inconclusive</h2>
           </div>
-          <div><span>Enabled</span><code>{canObserve ? String(Boolean(observed?.enabled)) : 'not observed'}</code></div>
-          <div><span>Experiment</span><code>{canObserve && experiment?.id ? `#${experiment.id}` : 'not observed'}</code></div>
-          <div><span>Enrolled</span><code>{canObserve ? String(Boolean(experiment?.inExperiment)) : 'not observed'}</code></div>
-          <div><span>Key configured</span><code>{String(hasKey)}</code></div>
+          <span className="result-badge">{RESULT_STATUS}</span>
         </div>
+        <dl className="result-grid">
+          <div>
+            <dt>Visitors enrolled</dt>
+            <dd>{RESULT_ENROLLED}</dd>
+          </div>
+          <div>
+            <dt>Standard form</dt>
+            <dd>{RESULT_CONTROL_RATE}</dd>
+          </div>
+          <div>
+            <dt>Guided form</dt>
+            <dd>{RESULT_GUIDED_RATE}</dd>
+          </div>
+          <div>
+            <dt>Observed lift</dt>
+            <dd>{RESULT_LIFT}</dd>
+          </div>
+          <div>
+            <dt>Chance to be best</dt>
+            <dd>{RESULT_CHANCE_TO_BEST}</dd>
+          </div>
+          <div>
+            <dt>95% credible interval</dt>
+            <dd>{RESULT_CREDIBLE_INTERVAL}</dd>
+          </div>
+        </dl>
+        <p className="muted">{RESULT_SUMMARY}</p>
+        <p className="muted">{RESULT_DELIVERY}</p>
+        <p className="decision-line">{RESULT_DECISION}</p>
+        <div className="result-links">
+          <a href={EXPERIMENT_RESULT_URL} target="_blank" rel="noreferrer">
+            Read the full result write-up<span className="sr-only"> (opens in a new tab)</span> ↗
+          </a>
+          <a className="dashboard-link" href={EXPERIMENT_DASHBOARD_URL} target="_blank" rel="noreferrer">
+            Open Flagsmith dashboard<span className="sr-only"> (opens in a new tab)</span> ↗
+          </a>
+        </div>
+        <small className="muted">Snapshot read {RESULT_SNAPSHOT_DATE}. The dashboard is authoritative.</small>
       </div>
 
       <div className="card">
-        <h2>Data boundary</h2>
+        <span className="eyebrow">Data boundary</span>
+        <h2>What leaves this browser</h2>
         <div className="boundary-grid">
           <div>
             <h3>Sent to Flagsmith</h3>
             <ul>
-              <li>Stable visitor identity</li>
-              <li>Reserved exposure from the expense form</li>
-              <li><code>{GOAL_EVENT}</code> and <code>{GUARDRAIL_EVENT}</code> as names only</li>
+              <li>A stable random visitor identifier</li>
+              <li>The exposure from the form that was actually shown</li>
+              <li>Two anonymous event names</li>
             </ul>
           </div>
           <div>
             <h3>Never sent</h3>
             <ul>
               <li>Amounts, categories, notes and dates</li>
-              <li>Expense or commitment IDs</li>
-              <li>Traits, values or other financial data</li>
+              <li>Expense or commitment records</li>
+              <li>Financial traits, values or account details</li>
             </ul>
           </div>
         </div>
@@ -175,37 +229,49 @@ export function ExperimentLab({
       </div>
 
       <div className="card">
-        <h2>Local preview</h2>
-        {previewAllowed ? (
-          <>
-            <p className="muted">Available here because no key is configured or this is a dev build. It sends no events and records no exposure.</p>
-            <div className="preview-buttons">
-              <button type="button" onClick={() => onPreviewArmChange(CONTROL_VALUE)} aria-pressed={previewArm === CONTROL_VALUE}>
-                Control
-              </button>
-              <button type="button" onClick={() => onPreviewArmChange(GUIDED_VALUE)} aria-pressed={previewArm === GUIDED_VALUE}>
-                Guided
-              </button>
-              <button type="button" onClick={() => onPreviewArmChange(null)} aria-pressed={previewArm === null}>
-                Off
-              </button>
-              <button type="button" className="secondary" onClick={onOpenForm}>
-                Open expense form
-              </button>
-            </div>
-          </>
-        ) : (
-          <p className="muted">Unavailable in a production build with a Flagsmith key. Live assignments come from Flagsmith only.</p>
-        )}
+        <span className="eyebrow">Decision rule</span>
+        <h2>What would justify a change</h2>
+        <ol>
+          <li>The 95% credible interval for the difference must not cross zero.</li>
+          <li>Win probability must be high and the primary lift positive.</li>
+          <li>The quick-undo guardrail must not be worse, with no sample-ratio mismatch.</li>
+          <li>Otherwise the test is inconclusive and the standard experience stays.</li>
+        </ol>
+        <p className="muted">The app does not calculate significance. The local preview and traffic runner are not evidence.</p>
       </div>
 
       <div className="card">
-        <h2>Decision rule</h2>
-        <ol>
-          <li>Ship <code>guided</code> only if the win probability is high, the primary lift is positive, and the quick-undo guardrail is not worse.</li>
-          <li>Otherwise keep <code>control</code> and call the result inconclusive. Do not round a weak result into a win.</li>
-          <li>Judge the configured experiment in Flagsmith; the local preview and traffic runner are not evidence.</li>
-        </ol>
+        <span className="eyebrow">Controls</span>
+        <h2>Preview and visitor reset</h2>
+        {previewAllowed ? (
+          <>
+            <p className="muted">
+              Available here because no key is configured or this is a development build. It sends no events
+              and records no exposure.
+            </p>
+            <div className="preview-buttons">
+              <button type="button" onClick={() => onPreviewArmChange(CONTROL_VALUE)} aria-pressed={previewArm === CONTROL_VALUE}>
+                Preview standard
+              </button>
+              <button type="button" onClick={() => onPreviewArmChange(GUIDED_VALUE)} aria-pressed={previewArm === GUIDED_VALUE}>
+                Preview guided
+              </button>
+              <button type="button" onClick={() => onPreviewArmChange(null)} aria-pressed={previewArm === null}>
+                Preview off
+              </button>
+              <button type="button" className="secondary" onClick={onOpenForm}>Open expense form</button>
+            </div>
+          </>
+        ) : (
+          <p className="muted">Live assignments come from Flagsmith only in a production build with a key.</p>
+        )}
+        <div className="visitor-control">
+          <div>
+            <strong>Start as a new visitor</strong>
+            <p className="muted">Clears local planner data and assigns a new random visitor identifier for a fresh experiment view.</p>
+          </div>
+          <button type="button" className="secondary" onClick={onNewVisitor}>Start as a new visitor</button>
+        </div>
       </div>
     </section>
   );

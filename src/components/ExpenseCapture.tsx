@@ -14,9 +14,7 @@ export interface ExpenseInput {
 }
 
 interface ExpenseCaptureProps {
-  identity: string;
   hasKey: boolean;
-  isDev: boolean;
   readiness: Readiness;
   previewArm: Arm | null;
   onPreviewArmChange: (arm: Arm | null) => void;
@@ -150,7 +148,7 @@ function RemoteCapture(props: ExpenseCaptureProps) {
         hasCommitments={props.hasCommitments}
       />
       <p className="assignment" data-testid="assignment">
-        Live assignment: <strong>{guided ? GUIDED_VALUE : CONTROL_VALUE}</strong>
+        Your experience: <strong>{guided ? 'Guided' : 'Standard'}</strong>
       </p>
     </>
   );
@@ -193,7 +191,7 @@ export function ExpenseCapture(props: ExpenseCaptureProps) {
           hasCommitments={props.hasCommitments}
         />
         <p className="assignment" data-testid="assignment">
-          Local preview: <strong>{preview}</strong>
+          Local preview: <strong>{preview === GUIDED_VALUE ? 'Guided' : 'Standard'}</strong>
         </p>
       </>
     );
@@ -209,14 +207,19 @@ export function ExpenseCapture(props: ExpenseCaptureProps) {
           hasCommitments={props.hasCommitments}
         />
         <p className="assignment" data-testid="assignment">
-          Local build: <strong>{CONTROL_VALUE}</strong>
+          Local build: <strong>Standard</strong>
         </p>
       </>
     );
   }
 
   if (props.readiness === 'waiting') {
-    return <div className="loading-form" data-testid="form-loading" role="status">Preparing expense form…</div>;
+    return (
+      <div className="loading-form" data-testid="form-loading" role="status">
+        <span className="loading-shimmer" aria-hidden="true" />
+        Checking your experience…
+      </div>
+    );
   }
 
   if (props.readiness === 'control') {
@@ -229,7 +232,7 @@ export function ExpenseCapture(props: ExpenseCaptureProps) {
           hasCommitments={props.hasCommitments}
         />
         <p className="assignment" data-testid="assignment">
-          Flagsmith unavailable: <strong>{CONTROL_VALUE}</strong>
+          Flagsmith unavailable: showing the <strong>standard</strong> form. This visit was not counted.
         </p>
       </>
     );

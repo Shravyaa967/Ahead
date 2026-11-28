@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   COMMITMENTS_KEY,
   EXPENSES_KEY,
@@ -12,6 +12,7 @@ import {
   safeGet,
   safeRemove,
   safeSet,
+  storageWriteBlocked,
 } from './storage';
 import type { Commitment, Expense } from '../types';
 
@@ -67,6 +68,23 @@ describe('storage validation', () => {
     safeSet(key, 'fresh');
     window.localStorage.setItem(key, 'stale');
     expect(safeGet(key)).toBe('fresh');
+    safeRemove(key);
+  });
+
+  it('reports blocked writes so the UI can warn about lost data', () => {
+    const key = 'ahead.test.blocked';
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    try {
+      safeSet(key, 'memory-only');
+      expect(storageWriteBlocked()).toBe(true);
+      expect(safeGet(key)).toBe('memory-only');
+    } finally {
+      setItem.mockRestore();
+      safeSet(key, 'persisted');
+    }
+    expect(storageWriteBlocked()).toBe(false);
     safeRemove(key);
   });
 });

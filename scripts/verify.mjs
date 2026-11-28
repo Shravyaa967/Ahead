@@ -340,11 +340,16 @@ async function main() {
       await page.locator('form[data-arm="control"]').waitFor({ timeout: 6000 });
       const assignment = await page.locator('[data-testid="assignment"]').textContent();
       assert(assignment?.includes('Flagsmith unavailable'), `unexpected fallback assignment: ${assignment}`);
+      await page.locator('[data-testid="amount-input"]').fill('10');
+      await page.locator('[data-testid="save-expense"]').click();
+      await delay(250);
       assert(events(state).filter((event) => event.event === '$flag_exposure').length === 0, 'failed flags still exposed');
+      assert(productEvents(state, GOAL_EVENT).length === 0, 'fallback still sent a conversion event');
+      assert(productEvents(state, GUARDRAIL_EVENT).length === 0, 'fallback still sent a guardrail event');
     });
 
     await check('11 source wiring keeps exposure in the form and events in Flagsmith', async () => {
-      const files = walk(path.join(root, 'src'));
+      const files = walk(path.join(root, 'src')).filter((file) => !/\.test\.tsx?$/.test(file));
       const contents = new Map(files.map((file) => [file, readFileSync(file, 'utf8')]));
       const all = Array.from(contents.values()).join('\n');
       const rel = (file) => path.relative(root, file).replace(/\\/g, '/');
@@ -376,6 +381,21 @@ async function main() {
       assert(app.includes("'pagehide'") && app.includes("'visibilitychange'"), 'missing lifecycle flush listeners');
       assert(app.includes('flushEventsSafely'), 'lifecycle listeners do not use the guarded flush helper');
       assert(eventsSource.includes('client.flushEvents()') && eventsSource.includes('pending.catch'), 'flush failures are not guarded');
+    });
+
+    await check('13 the Lab hides raw identifiers and states the honest result', async () => {
+      await control.page.locator('[data-testid="nav-lab"]').click();
+      await control.page.getByText('Published result snapshot').waitFor({ timeout: 4000 });
+      const text = await control.page.locator('body').innerText();
+      const stored = await control.page.evaluate(() => window.localStorage.getItem('ahead.identity.v1'));
+      assert(Boolean(stored), 'identity was not available for the privacy assertion');
+      assert(!text.includes(stored), `raw identity was rendered: ${stored}`);
+      assert(!/ahead_[0-9a-f-]{36}/i.test(text), 'a raw ahead_<uuid> value was rendered');
+      assert(text.includes('Inconclusive'), 'inconclusive decision was not shown');
+      assert(text.includes('71.6%') && text.includes('60.8%'), 'published rates were not shown');
+      assert(text.includes('[-1.5%, 36.8%]') && text.includes('crosses zero'), 'interval caveat was not shown');
+      assert(text.includes('four-day hypothesis window has not elapsed'), 'window caveat was not shown');
+      assert(text.includes('95% credible interval'), 'decision rule omitted the credible interval');
     });
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);
