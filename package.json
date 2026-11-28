@@ -1,0 +1,40 @@
+{
+  "name": "ahead",
+  "private": true,
+  "version": "1.0.0",
+  "description": "A local-first, commitment-aware money planner with one Flagsmith Experimentation test.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b --pretty false",
+    "test": "vitest run",
+    "verify": "node scripts/verify.mjs",
+    "simulate": "node scripts/simulate-traffic.mjs",
+    "record:demo": "node scripts/record-demo.mjs"
+  },
+  "dependencies": {
+    "@flagsmith/flagsmith": "^12.4.0",
+    "@flagsmith/nodejs": "^9.1.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.0",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@testing-library/user-event": "^14.5.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^25.0.1",
+    "playwright": "^1.65.1",
+    "typescript": "^5.7.3",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
