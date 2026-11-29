@@ -45,8 +45,9 @@ export function isValidMinor(value: unknown, allowZero = false): value is number
   );
 }
 
+/** Formats a signed balance. Negative balances are shortfalls, not invalid data. */
 export function formatMinor(minor: number): string {
-  const safe = isValidMinor(minor, true) ? minor : 0;
+  const safe = Number.isSafeInteger(minor) && Math.abs(minor) <= MAX_MINOR ? minor : 0;
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(safe / 100);
 }
 

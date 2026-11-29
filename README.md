@@ -1,14 +1,14 @@
-# Ahead
+# Spend Shadow
 
-Ahead answers one practical question before you spend: **which recorded bills are still covered, and until when?**
+Spend Shadow answers a practical question before you spend: **which of your recorded bills are still covered, and until when?**
 
-It keeps expenses, commitments and available funds in your browser. As you enter an expense, Ahead can show the date when recorded bills first stop being fully covered. There is no account and no financial upload.
+It is a local-first money planner. Expenses, bills, dated income and available funds stay in this browser. A shared coverage engine turns those records into a dated ribbon, a guided expense form and a hypothetical purchase comparison called Spend Shadow. There is no account and no financial upload.
 
-**Live app:** <https://shravyaa967.github.io/Ahead/>  
-**Repository:** <https://github.com/Shravyaa967/Ahead>  
-**Walkthrough:** [`docs/demo.webm`](docs/demo.webm)
+- **Repository:** <https://github.com/Shravyaa967/Ahead>
+- **Released site:** <https://shravyaa967.github.io/Ahead/>
+- **Narrated demo:** [watch on GitHub](https://github.com/Shravyaa967/Ahead/blob/main/docs/demo.webm) · [direct video](https://raw.githubusercontent.com/Shravyaa967/Ahead/main/docs/demo.webm)
 
-![Ahead overview](docs/screenshot.png)
+![Spend Shadow overview](docs/screenshot.png)
 
 ---
 
@@ -21,11 +21,11 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>. Without a Flagsmith key, Ahead stays local and shows the standard form.
+Open <http://localhost:5173>. With no Flagsmith client key, the planner stays local and uses the standard expense form. Spend Shadow is hidden unless its release flag is enabled.
 
 ### Connect Flagsmith
 
-Copy the example environment file and add the public client-side environment key:
+Copy the example environment file and add only the **public client-side environment key**:
 
 ```bash
 cp .env.example .env.local
@@ -35,20 +35,21 @@ cp .env.example .env.local
 VITE_FLAGSMITH_ENVIRONMENT_KEY=<client-side environment key>
 ```
 
-`.env.local` is git-ignored. The public client key is safe to ship to the browser. A server key is never used in the client and is never committed.
+`.env.local` is git-ignored. The client key is designed to be sent to the browser. The browser app uses no admin, server or organisation key, and none is stored in the repository. The bundled traffic simulator runs dry by default and needs no key.
 
 ---
 
 ## What it does
 
-- Records expenses with an amount, category, date and optional note.
-- Records commitments with a name, amount and due date.
-- Shows a dated coverage view instead of only a running total.
-- Updates the coverage date while an amount is typed in the guided form.
-- Counts future expenses from their own date, not from today.
-- Keeps every planner entry in this browser only.
+- Guides first-run setup with available funds and one dated bill; skipping is remembered without inventing a plan.
+- Records expenses with an amount, category, date and optional note; entries can be edited, filtered and deleted.
+- Records bills and dated income with weekly or monthly recurrence; bills can be marked paid so they stop counting against the runway.
+- Gives a short undo window after a fresh save.
+- Shows one horizontal runway ribbon across the overview, guided capture preview and Spend Shadow, so dates are comparable in every view.
+- Models a hypothetical purchase without saving it, then saves it only after an explicit confirmation.
+- Keeps every planner record in this browser and validates it on read.
 
-Amounts are entered in rupees and stored as whole paise, so totals do not drift from binary floating-point math. Invalid amounts show an inline message and are not saved.
+Amounts are entered in rupees and stored as integer paise. A single engine calculates the timeline, so the overview, guided preview and shadow comparison cannot disagree. Invalid amounts show an inline message and are never stored.
 
 ### How it fits together
 
@@ -56,27 +57,50 @@ Amounts are entered in rupees and stored as whole paise, so totals do not drift 
 Browser storage
     │  validated on read
     ▼
-Planner state ───────► Runway engine ───────► Dated coverage view
-    │                                             ▲
-    │                                             │
-    └──► Expense form ◄── Flagsmith chooses ──────┘
+Planner state ───────► integer-paise engine ───────► dated runway ribbon
+    │                           ▲                         ▲
+    │                           │                         │
+    └──► expense form ◄── Flagsmith treatment ─────────────┘
              │
-             └──► identity + anonymous event names ──► Flagsmith
+             └──► anonymous identifier + event names ──► Flagsmith
 ```
 
-Expense amounts, categories, notes and dates stay on the left side of that line. Only the identifier and event names cross to Flagsmith.
+Expense amounts, categories, notes, dates and balances stay on the left side of that line. Only an anonymous identifier and two event names can cross to Flagsmith.
 
 ---
 
-## How Flagsmith fits in
+## The Flagsmith experiment
 
-Ahead uses Flagsmith to choose between two expense forms: a standard form and a guided form that puts the amount first. The choice is made once per browser, when the expense form is shown. Opening the Experiment Lab only reads that choice; it does not create one.
+The experiment is named **Manual vs Guided Expense Capture**. Its hypothesis is that putting the amount first, with a live coverage note, helps people save a first expense.
 
-The single choice is tied to a random browser identifier. That identifier also carries the two anonymous event names: one for the first saved expense and one for a quick undo. Event payloads contain only those names, with no amounts, categories, notes, dates or traits. Events are flushed when the page is hidden or finished saving. Amounts and planner records never leave the browser.
+| Item | Value |
+| --- | --- |
+| Multivariate flag | `expense_capture_flow` |
+| Values | `control`, `guided` |
+| Primary metric | `first_expense_saved` |
+| Guardrail | `expense_quick_undo` |
+| Exposure | When the live expense sheet is displayed |
+| Assignment | Once per persistent anonymous browser identity |
 
-The current experiment is a pipeline test with simulated visitors. It checks that assignment, exposure, event delivery and reporting work together. It is not a result, and the standard experience stays unless a later run with real visitors gives a clear answer in Flagsmith. If a real run does give a clear answer, the winning form is shipped by changing the served value in Flagsmith; returning visitors then see that form without a second exposure. Ahead never chooses a winner by itself.
+The two treatments are product versions, not cosmetic copy changes:
 
-The Lab also offers a local review switch. It shows either form without creating another assignment or sending events, and saving still works normally in that browser.
+- **control:** a plain amount, category, date and note form.
+- **guided:** amount first, category chips, a collapsible note, and a date-sensitive coverage sentence with the same ribbon used elsewhere.
+
+The exposure is recorded at display time. A save sends the metric only after a real live exposure; a quick undo within five minutes sends the guardrail. Returning visitors keep their first treatment even if the rollout changes. If Flagsmith is unavailable or slow, the app latches to control without mounting the experiment hook and sends no product events.
+
+The experiment page shows the visitor's current version and a local sandbox of both forms. The sandbox uses throwaway numbers, sends nothing and never reads or changes the saved plan. Results are read from a runtime snapshot when one is published; a missing or stale snapshot shows **Results unavailable** and no figures are invented.
+
+The guided experience is a **bundle** of changes, so the test answers whether that whole experience helps. Results are authoritative in Flagsmith. A winner is shipped by changing the served value there only after a clear real-traffic result. See [`docs/FLAGSMITH_SETUP.md`](docs/FLAGSMITH_SETUP.md) and [`docs/EXPERIMENT_RESULT.md`](docs/EXPERIMENT_RESULT.md).
+
+### Why this is a sound use of Flagsmith
+
+- One flag controls one real product decision, and only one UI component mounts the live experiment hook.
+- The treatment value has a stable key, so exposure is attributable and the arm survives reloads.
+- The primary goal is a real saved expense; quick undo is a guardrail, not a vanity click.
+- A separate boolean release flag controls the Spend Shadow surface without coupling it to the experiment.
+- Event payloads carry names only, so the experiment measures behaviour without collecting financial data.
+- The client never computes or declares a winner; Flagsmith remains the decision system.
 
 ---
 
@@ -84,9 +108,10 @@ The Lab also offers a local review switch. It shows either form without creating
 
 - Planner data stays in `localStorage` and is validated when read back.
 - A random visitor identifier is used for the experiment and is never shown in the interface.
-- Event payloads carry names only, with no financial fields or traits.
+- Event payloads carry names only, with no amounts, categories, notes, dates, values or traits.
 - If browser storage is blocked, Ahead keeps values in memory and warns that changes will disappear when the tab closes.
 - Corrupt saved entries are dropped instead of breaking the app.
+- Spend Shadow comparisons and the sandbox are local only.
 
 ---
 
@@ -97,44 +122,44 @@ npm.cmd run typecheck
 npm.cmd test
 npm.cmd run build
 npm.cmd run verify
-```
-
-`npm.cmd run verify` builds the app with a dummy client key and checks both arms in a local browser. It covers assignment, exposure, event privacy, fallback behaviour, the review switch and the money rules. It does not create real Flagsmith traffic.
-
-For the full local gate:
-
-```bash
 npm.cmd run check
 ```
 
-The optional traffic runners are dry-run only by default. Live runs create real exposures and events and should be used only with explicit intent.
+`npm.cmd run check` runs the typecheck, unit/component tests, a local Playwright verification suite and a dry-run traffic simulation. `npm.cmd run verify` builds with a dummy client key and intercepts every Flagsmith response, so it never signs in, contacts Flagsmith, changes remote configuration or creates real exposures. The browser checks cover setup, exposure timing, both treatments, CRUD, paid bills, undo, Spend Shadow gating and confirmation, sandbox isolation, results states, privacy, 360 px layout, focus behaviour and console errors.
+
+The optional traffic simulator is dry-run by default. Live traffic and result refreshes require separate, explicit intent; see `docs/FLAGSMITH_SETUP.md`.
 
 ---
 
 ## Limitations
 
 - This is a local planner, not a bank connection or accounting system.
-- The coverage date only considers expenses and commitments entered here.
-- The current experiment is a pipeline test, not evidence of a product win.
-- The dashboard is authoritative for experiment status; Ahead never calculates a winner.
-- The included walkthrough is a short screen recording. A narrated version will replace it when available.
+- Coverage only considers expenses, bills and income entered here.
+- The illustrative walkthrough uses synthetic data and intercepted flags; it is not experiment evidence.
+- No authoritative results are bundled with this repository. Flagsmith is the source of truth.
+- The included walkthrough is a short narrated screen recording made with synthetic local data and intercepted flags; it is not experiment evidence.
 
 ---
 
 ## Repository layout
 
-- `src/App.tsx` — product shell, views and local state
+- `src/App.tsx` — product shell, navigation, CRUD and local state
 - `src/config.ts` — flag, event and storage names
-- `src/lib/money.ts` — shared strict rupee parser and integer-paise helpers
-- `src/lib/runway.ts` — dated coverage calculation
-- `src/lib/storage.ts` — validated local persistence
+- `src/types.ts` — shared domain types
+- `src/lib/money.ts` — strict rupee parser and integer-paise helpers
+- `src/lib/finance.ts` — authoritative coverage and shadow engine
+- `src/lib/storage.ts` — validated persistence and cross-tab refresh
 - `src/lib/flagsmith.ts` — one client, no default flags
 - `src/lib/exposure.ts` — remembers the single live assignment
 - `src/lib/events.ts` — name-only events and guarded flush
 - `src/lib/useExperimentReadiness.ts` — server-ready gate with error/timeout fallback
 - `src/components/ExpenseCapture.tsx` — the only live experiment surface
-- `src/components/ExperimentLab.tsx` — read-only explanation and review switch
+- `src/components/SpendShadow.tsx` — hypothetical comparison and explicit confirm flow
+- `src/components/ExperimentPage.tsx` — user-facing version copy, sandbox and results
+- `src/components/ResultsPanel.tsx` — runtime results states with no fabricated fallback
 - `scripts/verify.mjs` — local browser verification
+- `scripts/results-snapshot.mjs` — optional local transformation of an exported Flagsmith results response
+- `scripts/record-demo.mjs` — reproducible walkthrough recording
 - `docs/FLAGSMITH_SETUP.md` — configuration reference
 - `docs/EXPERIMENT_RESULT.md` — experiment status note
 - `docs/screenshot.png` — product screenshot

@@ -5,10 +5,13 @@ import {
   FUNDS_KEY,
   FUNDS_MINOR_KEY,
   IDENTITY_KEY,
+  INCOMES_KEY,
   SAVED_AT_KEY,
   SENT_EVENT_PREFIX,
+  SETUP_DISMISSED_KEY,
 } from '../config';
-import type { Category, Commitment, Expense } from '../types';
+import type { Category, Commitment, Expense, Income } from '../types';
+import { asCategory, isISODate, isRecurrence } from './finance';
 import { isValidMinor, legacyAmountToMinor, parseBalance } from './money';
 
 const memory = new Map<string, string>();
@@ -62,17 +65,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isISODate(value: unknown): value is string {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  return (
-    parsed.getUTCFullYear() === year &&
-    parsed.getUTCMonth() === month - 1 &&
-    parsed.getUTCDate() === day
-  );
-}
-
 function isCategory(value: unknown): value is Category {
   return typeof value === 'string' && CATEGORIES.includes(value as Category);
 }
@@ -114,7 +106,7 @@ export function loadExpenses(): Expense[] {
   });
   return dedupeById(valid.map((item) => ({
     id: (item.id as string).trim(),
-    amountMinor: readAmountMinor(item)!,
+    amountMinor: readAmountMinor(item) as number,
     category: item.category as Category,
     date: item.date as string,
     note: (item.note as string).slice(0, 300),
@@ -132,14 +124,43 @@ export function loadCommitments(): Commitment[] {
       typeof value.name === 'string' &&
       value.name.trim().length > 0 &&
       readAmountMinor(value) !== null &&
-      isISODate(value.dueDate)
+      isISODate(value.dueDate) &&
+      (value.recurrence === undefined || isRecurrence(value.recurrence)) &&
+      (value.paid === undefined || typeof value.paid === 'boolean')
     );
   });
   return dedupeById(valid.map((item) => ({
     id: (item.id as string).trim(),
     name: (item.name as string).trim().slice(0, 120),
-    amountMinor: readAmountMinor(item)!,
+    amountMinor: readAmountMinor(item) as number,
     dueDate: item.dueDate as string,
+    recurrence: isRecurrence(item.recurrence) ? item.recurrence : 'none',
+    paid: item.paid === true,
+  })));
+}
+
+export function loadIncomes(): Income[] {
+  const raw = parseJSON<unknown>(safeGet(INCOMES_KEY), []);
+  if (!Array.isArray(raw)) return [];
+  const valid = raw.filter((value): value is Record<string, unknown> => {
+    if (!isRecord(value)) return false;
+    return (
+      hasId(value.id) &&
+      typeof value.name === 'string' &&
+      value.name.trim().length > 0 &&
+      readAmountMinor(value) !== null &&
+      isISODate(value.date) &&
+      (value.recurrence === undefined || isRecurrence(value.recurrence)) &&
+      (value.note === undefined || typeof value.note === 'string')
+    );
+  });
+  return dedupeById(valid.map((item) => ({
+    id: (item.id as string).trim(),
+    name: (item.name as string).trim().slice(0, 120),
+    amountMinor: readAmountMinor(item) as number,
+    date: item.date as string,
+    recurrence: isRecurrence(item.recurrence) ? item.recurrence : 'none',
+    note: typeof item.note === 'string' ? item.note.slice(0, 300) : '',
   })));
 }
 
@@ -153,6 +174,10 @@ export function loadFunds(): number {
   return parseBalance(safeGet(FUNDS_KEY) ?? '0') ?? 0;
 }
 
+export function loadSetupSkipped(): boolean {
+  return safeGet(SETUP_DISMISSED_KEY) === '1';
+}
+
 export function persistExpenses(expenses: Expense[]): void {
   safeSet(EXPENSES_KEY, JSON.stringify(expenses));
 }
@@ -161,13 +186,28 @@ export function persistCommitments(commitments: Commitment[]): void {
   safeSet(COMMITMENTS_KEY, JSON.stringify(commitments));
 }
 
+export function persistIncomes(incomes: Income[]): void {
+  safeSet(INCOMES_KEY, JSON.stringify(incomes));
+}
+
 export function persistFunds(fundsMinor: number): void {
   safeSet(FUNDS_MINOR_KEY, String(isValidMinor(fundsMinor, true) ? fundsMinor : 0));
 }
 
+export function persistSetupSkipped(skipped: boolean): void {
+  safeSet(SETUP_DISMISSED_KEY, skipped ? '1' : '0');
+}
+
+/** Drop planner caches after another tab changes storage. */
+export function forgetPlannerCache(): void {
+  [EXPENSES_KEY, COMMITMENTS_KEY, INCOMES_KEY, FUNDS_KEY, FUNDS_MINOR_KEY, SETUP_DISMISSED_KEY]
+    .forEach((key) => memory.delete(key));
+}
+
 /** Reset planner data and sent-event markers, but never remove the identity. */
 export function clearPlannerData(): void {
-  [EXPENSES_KEY, COMMITMENTS_KEY, FUNDS_KEY, FUNDS_MINOR_KEY, SAVED_AT_KEY].forEach(safeRemove);
+  [EXPENSES_KEY, COMMITMENTS_KEY, INCOMES_KEY, FUNDS_KEY, FUNDS_MINOR_KEY, SETUP_DISMISSED_KEY, SAVED_AT_KEY]
+    .forEach(safeRemove);
 
   for (const key of Array.from(memory.keys())) {
     if (key.startsWith(SENT_EVENT_PREFIX)) memory.delete(key);
@@ -186,3 +226,5 @@ export function clearPlannerData(): void {
     // In-memory sent markers were already cleared above.
   }
 }
+
+export { asCategory };

@@ -2,7 +2,7 @@
   "name": "ahead",
   "private": true,
   "version": "1.0.0",
-  "description": "A local-first, commitment-aware money planner with one Flagsmith Experimentation test.",
+  "description": "A local-first money planner with a dated coverage ribbon and one Flagsmith-controlled expense capture test.",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
     "verify": "node scripts/verify.mjs",
     "check": "npm run typecheck && npm test && npm run verify && npm run simulate -- --dry-run --users 300 --seed 1",
     "simulate": "node scripts/simulate-traffic.mjs",
+    "results:snapshot": "node scripts/results-snapshot.mjs",
     "record:demo": "node scripts/record-demo.mjs"
   },
   "dependencies": {

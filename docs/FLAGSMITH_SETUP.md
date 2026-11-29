@@ -1,67 +1,69 @@
 # Flagsmith configuration
 
-Ahead is bound to a dedicated Flagsmith Cloud project. This document records the
-configuration only. The dashboard is authoritative for status and results.
+This app is designed for one Flagsmith experiment and one separate release flag. The dashboard is authoritative for current configuration, status and results; this file records the intended setup and how the client uses it. It does not claim that remote changes have already been made.
 
-## Binding
+## Intended configuration
 
-| Item | Value |
+| Resource | Intended value |
 | --- | --- |
-| Project | Ahead |
-| Environment | Production |
-| Client-side key | Public; supplied locally through `.env.local` and in production through the Actions secret. It is intentionally sent to the browser. |
-| Server key | Used only by the optional deterministic traffic runner; never prefixed with `VITE_` and never committed. |
-| Local CLI binding | `flagsmith.json` holds project and environment IDs only, not an API key. |
+| Environment | The project's production environment, bound locally with `flagsmith.json` |
+| Client-side key | Public; supplied through `.env.local` locally and the deployment secret in CI. It is intentionally sent to the browser. |
+| Admin / master / organisation key | Not used by the browser client and never committed; the bundled simulator is dry-run by default |
+| Multivariate flag | `expense_capture_flow` |
+| Control value | `control` (the flag's own value) |
+| Treatment variation | `guided`, with a variation key |
+| Primary metric | `first_expense_saved`, occurrence, increasing |
+| Guardrail metric | `expense_quick_undo`, occurrence, watched as a safety signal |
+| Release flag | `spend_shadow`, boolean; when missing or disabled the feature is hidden |
+| Experiment | Manual vs Guided Expense Capture |
 
-## Configured resources
-
-| Resource | Configuration |
-| --- | --- |
-| Feature flag `expense_capture_flow` | Enabled; multivariate; control value `control`; one keyed variation `guided` |
-| Metric `First expense saved` | Occurrence, increasing, event `first_expense_saved` |
-| Metric `Quick undo` | Occurrence, not increasing, event `expense_quick_undo` |
-| Experiment `Amount-first expense capture` | Pipeline test with simulated visitors; 50/50 split; not a delivered result |
-
-The experiment checks whether amount-first capture with a live coverage-date
-preview helps people record an expense. The flag needs a key on the variation
-because Flagsmith records no exposures for a variation without one.
+The `guided` variation must have a key. Flagsmith records no exposure for a variation without one. Event names are case-sensitive and must match the metric definitions exactly.
 
 ## How the app uses Flagsmith
 
-- The live form resolves its experience once per browser. `useExperiment` is
-  called only from `src/components/ExpenseCapture.tsx`, after server flags have
-  loaded, and a stored arm prevents a second exposure on return visits.
-- `useFlags` is read-only. It is used in both `ExpenseCapture.tsx` and
-  `ExperimentLab.tsx` to display the already assigned arm; it never exposes.
-- A stable random browser identifier ties flags, exposures and events together.
-  It is never rendered in the UI.
-- Saving sends `first_expense_saved` once per browser, only after a real live
-  exposure. Undoing within five minutes sends `expense_quick_undo` under the
-  same condition.
-- Events carry names only: no amounts, categories, notes, dates, traits or
-  values. Events flush on a guarded timer and on page hide.
-- On Flagsmith error or a short timeout, the app shows the standard form
-  without mounting the live experiment hook and sends no product events.
-- The Review treatments switch changes only the local display. It creates no
-  new exposure, sends no events, and returns to the stored arm when switched off.
+- One client instance is created with `enableEvents: true` and a persistent anonymous identity.
+- `useExperiment(FLAG_NAME)` is called only from `src/components/ExpenseCapture.tsx`, at the moment the live expense sheet is displayed. That is the only live exposure surface.
+- `useFlags` is read-only. It reads the already served treatment and the release flag for display and gating; it never creates an exposure.
+- The first displayed arm is remembered for the identity. Returning visitors follow later rollout changes without a second exposure.
+- A save sends `first_expense_saved` only once, and only after a real live exposure. A quick undo within five minutes sends `expense_quick_undo` under the same condition.
+- Events carry names only: no amounts, categories, notes, dates, values, traits or financial identifiers.
+- Events are flushed when the page is hidden or saved, through a guarded helper that ignores rejected flushes.
+- On server error or a short timeout, the app latches to control without mounting the live experiment hook and sends no product events.
+- The sandbox on the experiment page uses pure local forms with throwaway data. It never evaluates the experiment flag and sends nothing.
 
-## Reproducible checks
+## Applying or inspecting remote configuration
 
-Run `npm run verify` for the wiring check. It builds with a dummy client key and
-intercepts both arms in Playwright. It checks code behaviour; it does not verify
-remote configuration or produce experiment results.
+Use Flagsmith CLI v2 or later. Sign in yourself with `flagsmith login`; this repository never stores your credentials. Before changing anything, verify the CLI version, project, environment and that the environment has a warehouse connection. Existing resources must be inspected before creation so nothing is duplicated or overwritten.
 
-On Windows PowerShell use `npm.cmd`; `npm.ps1` may be blocked by execution
-policy.
+The intended resource changes are:
 
-## Decision workflow
+1. Create or confirm the keyed multivariate flag `expense_capture_flow` with control value `control` and keyed variation `guided`.
+2. Create or confirm the occurrence metrics for `first_expense_saved` and `expense_quick_undo`.
+3. Create or confirm the experiment named Manual vs Guided Expense Capture with a 50/50 rollout, the multivariate flag above and the primary metric above.
+4. Create or confirm the boolean release flag `spend_shadow`.
+5. Start the experiment only after the plan has been reviewed and explicitly approved.
 
-1. Treat the current run as a pipeline test, not a result.
-2. Keep the flag, event names and form treatments unchanged unless explicitly approved.
-3. Read results from the Flagsmith dashboard and date every snapshot.
-4. Ship a change only after a clear result from real visitors: a 95% credible
-   interval that does not cross zero, positive lift and no worse quick undo.
-5. Never treat the local review switch or a dry-run simulator as evidence.
+Do not use an MCP server to start the experiment; it cannot do so. Do not send simulated traffic or refresh results without explicit approval. Results refresh is limited to once every five minutes.
 
-Private interpretation notes, screenshots and the verification table are kept
-in the git-ignored `.private/` folder.
+## Results snapshot
+
+The app does not call the management API. If an authorised person exports the results response, `npm.cmd run results:snapshot -- --input <export.json>` validates it and writes `public/experiment-results.json` with only counts and decision figures. The script makes no network request and refuses credential-looking fields. It does not estimate or fill in missing values.
+
+The client shows that snapshot only while its `asOf` timestamp is within 24 hours. Otherwise it shows **Results unavailable**. Flagsmith remains authoritative.
+
+## Reproducible local checks
+
+```bash
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run verify
+npm.cmd run check
+```
+
+`npm.cmd run verify` builds with a dummy client key and intercepts both treatments, the release flag, events and results in Playwright. It verifies client behaviour only; it does not verify remote configuration or produce experiment results.
+
+## Decision rule
+
+Treat simulated traffic as plumbing verification, not evidence. Interpret real results in Flagsmith once at least 50 identities per arm and at least five conversions per arm are present, and only when there is no sample ratio mismatch. A change is shipped only after a clear real-traffic result: positive lift, more than 95% chance to beat control, a credible interval clear of zero, and no guardrail regression. A winner is shipped by changing the served value in Flagsmith, not by client-side logic.
+
+Private interpretation notes, screenshots and the verification table are kept in the git-ignored `.private/` folder.

@@ -2,296 +2,270 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useExperiment, useFlags } from '@flagsmith/flagsmith/react';
 import { CATEGORIES, CONTROL_VALUE, FLAG_NAME, GUIDED_VALUE } from '../config';
-import type { Arm } from '../types';
+import type { Arm, Category } from '../types';
+import { describeCoverage, analyzeFinances, todayISO } from '../lib/finance';
+import { formatMinor, moneyError, parseSpend } from '../lib/money';
 import { getExposedArm, rememberExposure } from '../lib/exposure';
-import { formatMinor, parseSpend } from '../lib/money';
-import { isISODate, todayISO } from '../lib/runway';
 import type { Readiness } from '../lib/useExperimentReadiness';
+import type { FinanceInput } from '../lib/finance';
+import { RunwayRibbon } from './RunwayRibbon';
 
 export interface ExpenseInput {
   amountMinor: number;
-  category: string;
+  category: Category;
   date: string;
   note: string;
 }
 
-interface ExpenseCaptureProps {
+interface ExpenseSheetProps {
+  open: boolean;
   hasKey: boolean;
   readiness: Readiness;
-  previewArm: Arm | null;
-  onPreviewArmChange: (arm: Arm | null) => void;
-  previewActive: boolean;
+  connected: boolean;
+  financeInput: FinanceInput;
+  onClose: () => void;
   onSave: (input: ExpenseInput) => void;
-  runwayFor: (additionalSpendMinor: number) => string;
-  hasCommitments: boolean;
 }
 
 interface FormProps {
-  guided: boolean;
+  variant: Arm;
+  financeInput: FinanceInput;
   onSave: (input: ExpenseInput) => void;
-  runwayFor: (additionalSpendMinor: number) => string;
-  hasCommitments: boolean;
+  initial?: ExpenseInput;
 }
 
-interface ResolvedCaptureProps extends ExpenseCaptureProps {
-  storedArm: Arm;
+function flagArm(value: unknown): Arm {
+  return value === GUIDED_VALUE ? GUIDED_VALUE : CONTROL_VALUE;
 }
 
-function armFrom(value: unknown): Arm | null {
-  return value === GUIDED_VALUE || value === CONTROL_VALUE ? value : null;
+function mostUsedCategory(expenses: FinanceInput['expenses']): Category {
+  const counts = new Map<Category, number>();
+  expenses.forEach((expense) => counts.set(expense.category, (counts.get(expense.category) ?? 0) + 1));
+  let best: Category = 'Food';
+  let bestCount = 0;
+  counts.forEach((count, category) => {
+    if (count > bestCount) {
+      best = category;
+      bestCount = count;
+    }
+  });
+  return best;
 }
 
-function CaptureForm({ guided, onSave, runwayFor, hasCommitments }: FormProps) {
-  const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState<string>('Food');
-  const [date, setDate] = useState(todayISO);
-  const [note, setNote] = useState('');
-
-  const parsedAmount = parseSpend(amount);
-  const amountInvalid = amount.trim().length > 0 && parsedAmount === null;
-  const validAmount = parsedAmount !== null && isISODate(date);
-  const previewDate = useMemo(
-    () => runwayFor(validAmount ? parsedAmount! : 0),
-    [runwayFor, validAmount, parsedAmount],
+/** Pure form. The sandbox uses this with throwaway data and never calls the experiment hook. */
+export function ExpenseForm({ variant, financeInput, onSave, initial }: FormProps) {
+  const guided = variant === GUIDED_VALUE;
+  const [amount, setAmount] = useState(() => initial ? String(initial.amountMinor / 100) : '');
+  const [category, setCategory] = useState<Category>(() =>
+    initial?.category ?? (guided ? mostUsedCategory(financeInput.expenses) : 'Food'),
   );
+  const [date, setDate] = useState(() => initial?.date ?? todayISO());
+  const [note, setNote] = useState(() => initial?.note ?? '');
+  const [showNote, setShowNote] = useState(Boolean(initial?.note));
+  const amountRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (guided) amountRef.current?.focus();
+  }, [guided]);
+
+  const amountMinor = parseSpend(amount);
+  const invalid = amount.trim().length > 0 && amountMinor === null;
+
+  const preview = useMemo(() => {
+    if (amountMinor === null) return null;
+    return analyzeFinances({
+      ...financeInput,
+      scenario: { amountMinor, date, category, note: '' },
+    });
+  }, [amountMinor, category, date, financeInput]);
+  const sentence = preview ? describeCoverage(preview) : 'Enter an amount to see what changes.';
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!validAmount) return;
-    onSave({ amountMinor: parsedAmount!, category, date, note: note.trim() });
-    setAmount('');
-    setCategory('Food');
-    setDate(todayISO());
-    setNote('');
+    if (amountMinor === null) return;
+    onSave({ amountMinor, category, date, note: note.trim() });
   };
-
-  const amountField = (
-    <label>
-      Amount
-      <input
-        data-testid="amount-input"
-        inputMode="decimal"
-        value={amount}
-        onChange={(event) => setAmount(event.target.value)}
-        placeholder="0.00"
-        aria-invalid={amountInvalid}
-        aria-describedby={amountInvalid ? 'amount-error' : undefined}
-        required
-      />
-      {amountInvalid && (
-        <small id="amount-error" className="field-error" role="alert">
-          Enter an amount up to two decimals, for example 125.50.
-        </small>
-      )}
-    </label>
-  );
-
-  const categoryField = (
-    <label>
-      Category
-      <select value={category} onChange={(event) => setCategory(event.target.value)}>
-        {CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
-      </select>
-    </label>
-  );
-
-  const dateField = (
-    <label>
-      Date
-      <input type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
-    </label>
-  );
-
-  const noteField = (
-    <label>
-      Note (optional)
-      <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Optional" maxLength={300} />
-    </label>
-  );
 
   return (
     <form
-      className={`capture-form ${guided ? 'guided' : 'control'}`}
-      data-arm={guided ? GUIDED_VALUE : CONTROL_VALUE}
+      className={`expense-form ${guided ? 'guided' : 'control'}`}
+      data-arm={variant}
+      data-testid="expense-form"
       onSubmit={submit}
+      noValidate
     >
-      {guided ? (
-        <>
-          <div className="guided-intro">
-            <span className="pill">Amount-first</span>
-            <p>Start with what you spent. The dated runway updates as you type.</p>
-          </div>
-          {amountField}
-          <div className="runway-preview" data-testid="runway-preview" aria-live="polite">
-            <span className="runway-label">Live dated runway</span>
-            <strong data-testid="runway-date" aria-atomic="true">{previewDate}</strong>
-            <small>
-              {hasCommitments
-                ? `Includes ${validAmount ? `the ${formatMinor(parsedAmount!)} you are entering and ` : ''}your saved expenses and commitments.`
-                : 'Add a commitment to see a dated runway.'}
-            </small>
-          </div>
-          {categoryField}
-          {dateField}
-          {noteField}
-        </>
-      ) : (
-        <>
-          {categoryField}
-          {dateField}
-          {amountField}
-          {noteField}
-        </>
+      {guided && (
+        <p className="form-lead" data-testid="form-lead">
+          Start with what you spent. The coverage note updates as you type.
+        </p>
       )}
-      <button type="submit" data-testid="save-expense" disabled={!validAmount}>
-        Save expense
-      </button>
+
+      <label className="field amount-field">
+        <span>Amount</span>
+        <input
+          ref={amountRef}
+          data-testid="amount-input"
+          type="text"
+          inputMode="decimal"
+          value={amount}
+          onChange={(event) => setAmount(event.target.value)}
+          placeholder="0.00"
+          aria-invalid={invalid}
+          aria-describedby={invalid ? 'amount-error' : undefined}
+        />
+        {invalid && <small id="amount-error" className="field-error" role="alert">{moneyError('The amount')}</small>}
+      </label>
+
+      {guided ? (
+        <fieldset className="chip-field">
+          <legend>Category</legend>
+          <div className="chip-row">
+            {CATEGORIES.map((item) => (
+              <button
+                key={item}
+                type="button"
+                data-testid="category-chip"
+                className={`chip ${category === item ? 'selected' : ''}`}
+                aria-pressed={category === item}
+                onClick={() => setCategory(item)}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      ) : (
+        <label className="field">
+          <span>Category</span>
+          <select value={category} onChange={(event) => setCategory(asCategoryValue(event.target.value))}>
+            {CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+      )}
+
+      <label className="field">
+        <span>Date</span>
+        <input data-testid="expense-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+      </label>
+
+      {guided ? (
+        <div className="note-collapse">
+          <button type="button" className="link-button" onClick={() => setShowNote((value) => !value)} aria-expanded={showNote}>
+            {showNote ? 'Hide note' : 'Add a note'}
+          </button>
+          {showNote && (
+            <label className="field">
+              <span>Note (optional)</span>
+              <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder="Optional" />
+            </label>
+          )}
+        </div>
+      ) : (
+        <label className="field">
+          <span>Note (optional)</span>
+          <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder="Optional" />
+        </label>
+      )}
+
+      {guided && (
+        <div className="guided-coverage" aria-live="polite">
+          <p className="coverage-sentence" data-testid="coverage-sentence">{sentence}</p>
+          {preview && <RunwayRibbon analysis={preview} label="With this expense" compact />}
+        </div>
+      )}
+
+      <div className="form-actions">
+        <button type="submit" data-testid="save-expense" disabled={amountMinor === null}>
+          Save expense
+        </button>
+      </div>
     </form>
   );
 }
 
-function assignment(text: string) {
-  return <p className="assignment" data-testid="assignment">{text}</p>;
+function asCategoryValue(value: string): Category {
+  return CATEGORIES.includes(value as Category) ? (value as Category) : 'Food';
 }
 
-function PreviewBanner({ props }: { props: ExpenseCaptureProps }) {
-  const arm = props.previewArm ?? CONTROL_VALUE;
+type BrightFormProps = Omit<FormProps, 'variant'> & { connected: boolean };
+
+function ExposedForm({ connected, ...formProps }: BrightFormProps) {
+  const flag = useExperiment(FLAG_NAME);
+  const variant = flagArm(flag?.variant ?? flag?.value);
+  const pinned = useRef<Arm | null>(null);
+  if (pinned.current === null) pinned.current = variant;
+
+  useEffect(() => {
+    if (connected && flag) rememberExposure(pinned.current as Arm);
+  }, [connected, flag]);
+
+  return <ExpenseForm variant={pinned.current} {...formProps} />;
+}
+
+function StoredForm({ storedArm, connected, ...formProps }: BrightFormProps & { storedArm: Arm }) {
+  const flags = useFlags([FLAG_NAME]);
+  const observed = flags[FLAG_NAME];
+  const served = observed ? flagArm(observed.variant ?? observed.value) : null;
+  const variant = connected && served ? served : storedArm;
+  return <ExpenseForm variant={variant} {...formProps} />;
+}
+
+function LiveForm(props: ExpenseSheetProps) {
+  const storedArm = getExposedArm();
+
+  if (storedArm) {
+    return <StoredForm storedArm={storedArm} connected={props.connected} financeInput={props.financeInput} onSave={props.onSave} />;
+  }
+  if (!props.hasKey || props.readiness === 'control') {
+    return <ExpenseForm variant={CONTROL_VALUE} financeInput={props.financeInput} onSave={props.onSave} />;
+  }
+  if (props.readiness === 'waiting') {
+    return (
+      <div className="loading-form" data-testid="form-loading" role="status">
+        <span className="loading-shimmer" aria-hidden="true" />
+        Preparing your form…
+      </div>
+    );
+  }
+  return <ExposedForm connected={props.connected} financeInput={props.financeInput} onSave={props.onSave} />;
+}
+
+export function ExpenseSheet({ open, onClose, ...formProps }: ExpenseSheetProps) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
   return (
-    <div className="preview-banner" data-testid="review-banner">
-      <strong>Review mode</strong>
-      <span>Local only: no exposure or events. Saving still works in this browser.</span>
-      <div className="preview-buttons">
-        <button
-          type="button"
-          data-testid="form-review-off"
-          onClick={() => props.onPreviewArmChange(null)}
-          aria-pressed={props.previewArm === null}
-        >
-          Follow Flagsmith
-        </button>
-        <button
-          type="button"
-          data-testid="form-review-control"
-          onClick={() => props.onPreviewArmChange(CONTROL_VALUE)}
-          aria-pressed={arm === CONTROL_VALUE}
-        >
-          Standard
-        </button>
-        <button
-          type="button"
-          data-testid="form-review-guided"
-          onClick={() => props.onPreviewArmChange(GUIDED_VALUE)}
-          aria-pressed={arm === GUIDED_VALUE}
-        >
-          Guided
-        </button>
+    <div className="sheet-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" data-testid="expense-sheet">
+        <div className="sheet-head">
+          <div>
+            <span className="eyebrow">New entry</span>
+            <h2 id="sheet-title">Record an expense</h2>
+            <p className="muted">Your entry stays in this browser.</p>
+          </div>
+          <button ref={closeRef} type="button" className="icon-button" data-testid="sheet-close" onClick={onClose} aria-label="Close expense form">
+            Close
+          </button>
+        </div>
+        <LiveForm open={open} onClose={onClose} {...formProps} />
       </div>
     </div>
   );
 }
 
-function previewCapture(props: ExpenseCaptureProps) {
-  return (
-    <>
-      <PreviewBanner props={props} />
-      <CaptureForm
-        guided={props.previewArm === GUIDED_VALUE}
-        onSave={props.onSave}
-        runwayFor={props.runwayFor}
-        hasCommitments={props.hasCommitments}
-      />
-      {assignment(`Review: ${props.previewArm === GUIDED_VALUE ? 'Guided' : 'Standard'}`)}
-    </>
-  );
-}
-
-function liveCapture(arm: Arm, props: ExpenseCaptureProps) {
-  const guided = arm === GUIDED_VALUE;
-  return (
-    <>
-      <CaptureForm
-        guided={guided}
-        onSave={props.onSave}
-        runwayFor={props.runwayFor}
-        hasCommitments={props.hasCommitments}
-      />
-      {assignment(`Your experience: ${guided ? 'Guided' : 'Standard'}`)}
-    </>
-  );
-}
-
-/**
- * A returning visitor: read the current served arm with useFlags only. This
- * never mounts the experiment hook, so a rollout change cannot double-expose.
- */
-function ResolvedCapture({ storedArm, ...props }: ResolvedCaptureProps) {
-  const flags = useFlags([FLAG_NAME]);
-  const observed = flags[FLAG_NAME];
-  const arm = armFrom(observed?.variant ?? observed?.value) ?? storedArm;
-  return props.previewActive ? previewCapture(props) : liveCapture(arm, props);
-}
-
-/**
- * The single useExperiment surface. It stays mounted for the identity so a
- * review switch cannot create a second exposure. The served arm is read with
- * useFlags after exposure; that hook does not expose.
- */
-function ExposedCapture(props: ExpenseCaptureProps) {
-  const experiment = useExperiment(FLAG_NAME);
-  const flags = useFlags([FLAG_NAME]);
-  const initialArm = useRef<Arm | null>(null);
-
-  const servedArm = armFrom(experiment?.value);
-  const observed = flags[FLAG_NAME];
-  const flagArm = armFrom(observed?.variant ?? observed?.value);
-  const arm = flagArm ?? servedArm ?? CONTROL_VALUE;
-
-  useEffect(() => {
-    if (!servedArm) return;
-    if (initialArm.current === null) initialArm.current = servedArm;
-    rememberExposure(initialArm.current);
-  }, [servedArm]);
-
-  return props.previewActive ? previewCapture(props) : liveCapture(arm, props);
-}
-
-export function ExpenseCapture(props: ExpenseCaptureProps) {
-  const storedArm = getExposedArm();
-
-  if (!props.hasKey || props.readiness === 'control') {
-    if (props.previewActive) return previewCapture(props);
-    return (
-      <>
-        <CaptureForm
-          guided={false}
-          onSave={props.onSave}
-          runwayFor={props.runwayFor}
-          hasCommitments={props.hasCommitments}
-        />
-        {assignment(
-          !props.hasKey
-            ? 'Local build: Standard'
-            : 'Flagsmith unavailable: showing the standard form. This visit was not counted.',
-        )}
-      </>
-    );
-  }
-
-  // Review mode must never mount the live hook, even when flags are still
-  // loading. The chosen form is local only until the visitor follows Flagsmith.
-  if (props.previewActive) return previewCapture(props);
-
-  if (props.readiness === 'waiting') {
-    return (
-      <div className="loading-form" data-testid="form-loading" role="status">
-        <span className="loading-shimmer" aria-hidden="true" />
-        Checking your experience…
-      </div>
-    );
-  }
-
-  // Once an arm is stored, never mount the experiment hook again. This covers
-  // return visits, flag changes and a review switch back to Follow Flagsmith.
-  if (storedArm) return <ResolvedCapture {...props} storedArm={storedArm} />;
-  return <ExposedCapture {...props} />;
+export function formatSavedAmount(minor: number): string {
+  return formatMinor(minor);
 }
