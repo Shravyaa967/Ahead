@@ -6,7 +6,7 @@ It is a local-first money planner. Expenses, bills, dated income and available f
 
 - **Repository:** <https://github.com/Shravyaa967/Ahead>
 - **Released site:** <https://shravyaa967.github.io/Ahead/>
-- **Narrated demo:** [watch on GitHub](https://github.com/Shravyaa967/Ahead/blob/main/docs/demo.webm) · [direct video](https://raw.githubusercontent.com/Shravyaa967/Ahead/main/docs/demo.webm)
+- **Narrated demo:** [watch online](https://shravyaa967.github.io/Ahead/watch.html) · [direct video](https://shravyaa967.github.io/Ahead/demo.webm) · [source file](docs/demo.webm)
 
 ![Spend Shadow overview](docs/screenshot.png)
 

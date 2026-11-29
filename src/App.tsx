@@ -643,6 +643,7 @@ export default function App() {
 
       <footer className="app-footer">
         <span>Your expense details stay in this browser. No account, no upload.</span>
+        <a className="link-button" href="watch.html">Watch demo</a>
         <button type="button" className="link-button" onClick={() => setView('experiment')}>See what is measured</button>
       </footer>
 

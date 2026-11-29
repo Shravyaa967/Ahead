@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Spend Shadow — Demo</title>
+  <style>
+    :root { color-scheme: light; --ink:#1d2a24; --muted:#5d6b63; --paper:#f7f4ec; --accent:#1b6b49; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 Georgia,"Times New Roman",serif; }
+    main { width:min(920px, calc(100% - 2rem)); margin:0 auto; padding:2.5rem 0 3rem; }
+    a { color:var(--accent); }
+    .eyebrow { font:700 .78rem/1.2 system-ui,sans-serif; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
+    h1 { font-size:clamp(2rem,5vw,3rem); line-height:1.08; margin:.35rem 0 .5rem; }
+    p { color:var(--muted); margin:0 0 1.5rem; }
+    video { display:block; width:100%; background:#121a16; border-radius:14px; box-shadow:0 16px 40px rgba(29,42,36,.16); }
+    .meta { display:flex; flex-wrap:wrap; gap:.75rem 1.25rem; margin-top:1.25rem; font:600 .9rem/1.4 system-ui,sans-serif; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="eyebrow">Spend Shadow</div>
+    <h1>See a purchase before you make it.</h1>
+    <p>A short narrated walkthrough of the working app and how Flagsmith controls the experiment.</p>
+    <video controls playsinline preload="metadata" poster="screenshot.png">
+      <source src="demo.webm" type="video/webm" />
+      Your browser does not support WebM video. <a href="demo.webm">Download the demo video</a>.
+    </video>
+    <div class="meta">
+      <a href="demo.webm">Download video</a>
+      <a href="./">Back to the app</a>
+      <a href="https://github.com/Shravyaa967/Ahead">Source repository</a>
+    </div>
+  </main>
+</body>
+</html>
