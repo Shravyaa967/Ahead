@@ -4,7 +4,6 @@ import { getIdentity } from './identity';
 
 const key = import.meta.env.VITE_FLAGSMITH_ENVIRONMENT_KEY?.trim() ?? '';
 export const hasFlagsmithKey = key.length > 0;
-export const isDevBuild = import.meta.env.DEV;
 
 const noop = () => undefined;
 

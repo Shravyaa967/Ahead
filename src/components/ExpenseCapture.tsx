@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { useExperiment } from '@flagsmith/flagsmith/react';
 import { CONTROL_VALUE, FLAG_NAME, GUIDED_VALUE } from '../config';
 import type { Arm } from '../types';
+import { getExposedArm, rememberExposure } from '../lib/exposure';
 import { todayISO } from '../lib/runway';
 import type { Readiness } from '../lib/useExperimentReadiness';
 
@@ -19,7 +20,6 @@ interface ExpenseCaptureProps {
   previewArm: Arm | null;
   onPreviewArmChange: (arm: Arm | null) => void;
   previewActive: boolean;
-  onPreviewSimulate: () => void;
   onSave: (input: ExpenseInput) => void;
   runwayFor: (additionalSpend: number) => string;
   hasCommitments: boolean;
@@ -136,9 +136,8 @@ function CaptureForm({ guided, onSave, runwayFor, hasCommitments }: FormProps) {
   );
 }
 
-function RemoteCapture(props: ExpenseCaptureProps) {
-  const experiment = useExperiment(FLAG_NAME);
-  const guided = experiment?.value === GUIDED_VALUE;
+function liveCapture(arm: Arm, props: ExpenseCaptureProps) {
+  const guided = arm === GUIDED_VALUE;
   return (
     <>
       <CaptureForm
@@ -154,33 +153,48 @@ function RemoteCapture(props: ExpenseCaptureProps) {
   );
 }
 
-/** The single useExperiment surface. It is mounted once per visitor identity. */
+/** The single useExperiment surface. It records one exposure per visitor. */
+function ExposedCapture(props: ExpenseCaptureProps) {
+  const experiment = useExperiment(FLAG_NAME);
+  const arm: Arm = experiment?.value === GUIDED_VALUE ? GUIDED_VALUE : CONTROL_VALUE;
+  if (experiment) rememberExposure(arm);
+  return liveCapture(arm, props);
+}
+
 export function ExpenseCapture(props: ExpenseCaptureProps) {
   const preview = props.previewArm ?? CONTROL_VALUE;
+  const exposedArm = getExposedArm();
 
   if (props.previewActive) {
     return (
       <>
-        <div className="preview-banner" data-testid="local-preview">
-          <strong>Local preview</strong>
-          <span>No Flagsmith exposure, no events. This is a visual check only.</span>
+        <div className="preview-banner" data-testid="review-banner">
+          <strong>Review mode</strong>
+          <span>Local only: no exposure or events. Saving still works in this browser.</span>
           <div className="preview-buttons">
             <button
               type="button"
-              onClick={() => props.onPreviewArmChange(CONTROL_VALUE)}
-              aria-pressed={preview === CONTROL_VALUE}
+              data-testid="form-review-off"
+              onClick={() => props.onPreviewArmChange(null)}
+              aria-pressed={props.previewArm === null}
             >
-              Control
+              Follow Flagsmith
             </button>
             <button
               type="button"
+              data-testid="form-review-control"
+              onClick={() => props.onPreviewArmChange(CONTROL_VALUE)}
+              aria-pressed={preview === CONTROL_VALUE}
+            >
+              Standard
+            </button>
+            <button
+              type="button"
+              data-testid="form-review-guided"
               onClick={() => props.onPreviewArmChange(GUIDED_VALUE)}
               aria-pressed={preview === GUIDED_VALUE}
             >
               Guided
-            </button>
-            <button type="button" onClick={props.onPreviewSimulate}>
-              Simulate save
             </button>
           </div>
         </div>
@@ -191,7 +205,7 @@ export function ExpenseCapture(props: ExpenseCaptureProps) {
           hasCommitments={props.hasCommitments}
         />
         <p className="assignment" data-testid="assignment">
-          Local preview: <strong>{preview === GUIDED_VALUE ? 'Guided' : 'Standard'}</strong>
+          Review: <strong>{preview === GUIDED_VALUE ? 'Guided' : 'Standard'}</strong>
         </p>
       </>
     );
@@ -238,5 +252,8 @@ export function ExpenseCapture(props: ExpenseCaptureProps) {
     );
   }
 
-  return <RemoteCapture {...props} />;
+  // Once this identity has been exposed, reuse the recorded arm without
+  // mounting the experiment hook again. Switching review mode on and off
+  // therefore cannot create a second exposure.
+  return exposedArm ? liveCapture(exposedArm, props) : <ExposedCapture {...props} />;
 }

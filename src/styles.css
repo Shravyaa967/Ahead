@@ -129,6 +129,8 @@ code {
 .status-chip.connecting .status-dot { background: #d69a1d; }
 .status-chip.unavailable { background: #fdecec; color: #8a3131; border-color: #f0c7c7; }
 .status-chip.unavailable .status-dot { background: #c84a4a; }
+.status-chip.review { background: #fff5dd; color: #73591d; border-color: #f0d79a; }
+.status-chip.review .status-dot { background: #d69a1d; }
 
 .nav {
   display: flex;
@@ -298,9 +300,6 @@ code {
 .contract div { display: flex; flex-direction: column; gap: 0.25rem; }
 .contract dt { color: #607067; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; }
 .contract dd { margin: 0; }
-.flag-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.8rem; }
-.flag-grid div { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.7rem; background: #f7faf6; border-radius: 0.7rem; }
-.flag-grid span { color: #607067; font-size: 0.75rem; }
 ol { line-height: 1.6; }
 
 .app-footer {
@@ -317,7 +316,7 @@ ol { line-height: 1.6; }
 .footer-links { display: flex; gap: 1rem; flex-wrap: wrap; }
 
 code { overflow-wrap: anywhere; }
-.flag-grid, .contract, .result-grid { min-width: 0; }
+.contract, .result-grid { min-width: 0; }
 
 .notice {
   margin: 0 auto 1rem;
@@ -450,7 +449,7 @@ button.danger.secondary { background: transparent; color: #a83232; border-color:
   .row-action { align-items: flex-start; text-align: left; }
   button.small { min-height: 44px; padding: 0.6rem 1rem; }
   .nav button { min-height: 44px; }
-  .visitor-control button, .dialog-actions button, .error-actions button { min-height: 44px; }
+  .visitor-control button, .preview-buttons button, .dialog-actions button, .error-actions button { min-height: 44px; }
   .experience-line strong { font-size: 1.35rem; }
 }
 

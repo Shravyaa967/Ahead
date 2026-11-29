@@ -132,6 +132,18 @@ async function main() {
     await delay(900);
 
     await page.locator('[data-testid="nav-lab"]').click();
+    await page.getByTestId('review-mode').waitFor();
+    await caption(
+      page,
+      'Inspect either treatment',
+      'Review mode switches the form locally without another exposure or event.',
+      1200,
+    );
+    await page.getByTestId('review-standard').click();
+    await page.getByTestId('review-open-form').click();
+    await delay(800);
+    await page.getByTestId('form-review-off').click();
+    await page.locator('[data-testid="nav-lab"]').click();
     await page.locator('.hypothesis').waitFor();
     await caption(
       page,

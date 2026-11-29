@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ExperimentLab } from './ExperimentLab';
 
 const mocks = vi.hoisted(() => ({
@@ -10,14 +10,13 @@ vi.mock('@flagsmith/flagsmith/react', () => ({
   useFlags: (...args: unknown[]) => mocks.useFlags(...args),
 }));
 
-function renderLab(connection: 'connected' | 'unavailable') {
+function renderLab(connection: 'connected' | 'unavailable', onPreviewArmChange = () => undefined) {
   return render(
     <ExperimentLab
       hasKey
       connection={connection}
-      previewAllowed={false}
       previewArm={null}
-      onPreviewArmChange={() => undefined}
+      onPreviewArmChange={onPreviewArmChange}
       onNewVisitor={() => undefined}
       onOpenForm={() => undefined}
     />,
@@ -60,5 +59,17 @@ describe('ExperimentLab', () => {
     expect(text).toContain('The experiment service did not respond');
     expect(text).toContain('This visit was not counted');
     expect(screen.getByTestId('result-inconclusive')).toBeInTheDocument();
+  });
+
+  it('offers a working local review switch for both treatments', () => {
+    const onPreviewArmChange = vi.fn();
+    renderLab('connected', onPreviewArmChange);
+    expect(screen.getByTestId('review-mode')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('review-standard'));
+    expect(onPreviewArmChange).toHaveBeenCalledWith('control');
+    fireEvent.click(screen.getByTestId('review-guided'));
+    expect(onPreviewArmChange).toHaveBeenCalledWith('guided');
+    fireEvent.click(screen.getByTestId('review-off'));
+    expect(onPreviewArmChange).toHaveBeenCalledWith(null);
   });
 });

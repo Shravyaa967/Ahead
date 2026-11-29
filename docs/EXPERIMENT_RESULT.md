@@ -27,7 +27,7 @@
 
 1. The app creates a stable random browser identifier and identifies the client with it.
 2. Flagsmith evaluates `expense_capture_flow` and assigns `control` or `guided` on a 50/50 split.
-3. Only the form that is actually shown calls `useExperiment`, which records one reserved `$flag_exposure` for that identity. Opening the Experiment Lab uses `useFlags` only and records no exposure.
+3. Only the form that is actually shown calls `useExperiment`, which records one reserved `$flag_exposure` for that identity. Opening the Experiment Lab uses `useFlags` only and records no exposure. The in-app review switch changes only the local display, unmounts the exposure hook and sends no events, so it adds no traffic to this result.
 4. Saving an expense sends the primary event name `first_expense_saved`. Undoing within five minutes sends the guardrail name `expense_quick_undo`. Both use the same identifier and carry no amounts, categories, notes, dates or traits.
 5. Flagsmith joins exposures to those event names and computes the result. The app never calculates lift, probability or significance.
 

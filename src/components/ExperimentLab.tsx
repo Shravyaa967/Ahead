@@ -28,7 +28,6 @@ import type { Arm, ConnectionStatus } from '../types';
 interface ExperimentLabProps {
   hasKey: boolean;
   connection: ConnectionStatus;
-  previewAllowed: boolean;
   previewArm: Arm | null;
   onPreviewArmChange: (arm: Arm | null) => void;
   onNewVisitor: () => void;
@@ -38,7 +37,6 @@ interface ExperimentLabProps {
 export function ExperimentLab({
   hasKey,
   connection,
-  previewAllowed,
   previewArm,
   onPreviewArmChange,
   onNewVisitor,
@@ -52,6 +50,10 @@ export function ExperimentLab({
   const observedArm = assigned === GUIDED_VALUE ? GUIDED_VALUE : CONTROL_VALUE;
   const canObserve = hasKey && connection === 'connected' && Boolean(observed);
   const experienceName = observedArm === GUIDED_VALUE ? 'Guided' : 'Standard';
+  const reviewName = previewArm === GUIDED_VALUE ? 'Guided' : 'Standard';
+  const reviewNote = previewArm
+    ? ` Review mode is showing ${reviewName.toLowerCase()} locally; the live assignment above is unchanged.`
+    : '';
 
   const observationCopy = !hasKey
     ? 'Local mode. No key is configured, so the standard form is shown and nothing is sent to Flagsmith.'
@@ -80,7 +82,7 @@ export function ExperimentLab({
           <strong>{canObserve ? experienceName : connection === 'unavailable' ? 'Standard' : 'Not assigned yet'}</strong>
           <span>{canObserve ? (observedArm === GUIDED_VALUE ? 'Guided capture' : 'Standard capture') : 'No live assignment'}</span>
         </div>
-        <p>{observationCopy}</p>
+        <p>{observationCopy}{reviewNote}</p>
       </div>
 
       <div className="card">
@@ -238,39 +240,35 @@ export function ExperimentLab({
           <li>The full four-day hypothesis window must have elapsed.</li>
           <li>Otherwise the test is inconclusive and the standard experience stays.</li>
         </ol>
-        <p className="muted">The app does not calculate significance. The local preview and traffic runner are not evidence.</p>
+        <p className="muted">The app does not calculate significance. The local review switch and traffic runner are not evidence.</p>
+      </div>
+
+      <div className="card" data-testid="review-mode">
+        <span className="eyebrow">Review treatments</span>
+        <h2>See both forms without changing the test</h2>
+        <p className="muted">
+          Follow Flagsmith by default. Choose Standard or Guided for a local visual check: no new exposure,
+          no events, and saves still work in this browser.
+        </p>
+        <div className="preview-buttons">
+          <button type="button" data-testid="review-off" onClick={() => onPreviewArmChange(null)} aria-pressed={previewArm === null}>
+            Follow Flagsmith
+          </button>
+          <button type="button" data-testid="review-standard" onClick={() => onPreviewArmChange(CONTROL_VALUE)} aria-pressed={previewArm === CONTROL_VALUE}>
+            Standard
+          </button>
+          <button type="button" data-testid="review-guided" onClick={() => onPreviewArmChange(GUIDED_VALUE)} aria-pressed={previewArm === GUIDED_VALUE}>
+            Guided
+          </button>
+          <button type="button" className="secondary" data-testid="review-open-form" onClick={onOpenForm}>Open expense form</button>
+        </div>
       </div>
 
       <div className="card">
-        <span className="eyebrow">Controls</span>
-        <h2>Preview and visitor reset</h2>
-        {previewAllowed ? (
-          <>
-            <p className="muted">
-              Available here because no key is configured or this is a development build. It sends no events
-              and records no exposure.
-            </p>
-            <div className="preview-buttons">
-              <button type="button" onClick={() => onPreviewArmChange(CONTROL_VALUE)} aria-pressed={previewArm === CONTROL_VALUE}>
-                Preview standard
-              </button>
-              <button type="button" onClick={() => onPreviewArmChange(GUIDED_VALUE)} aria-pressed={previewArm === GUIDED_VALUE}>
-                Preview guided
-              </button>
-              <button type="button" onClick={() => onPreviewArmChange(null)} aria-pressed={previewArm === null}>
-                Preview off
-              </button>
-              <button type="button" className="secondary" onClick={onOpenForm}>Open expense form</button>
-            </div>
-          </>
-        ) : (
-          <p className="muted">Live assignments come from Flagsmith only in a production build with a key.</p>
-        )}
+        <span className="eyebrow">Visitor reset</span>
+        <h2>Start as a new visitor</h2>
         <div className="visitor-control">
-          <div>
-            <strong>Start as a new visitor</strong>
-            <p className="muted">Clears local planner data and assigns a new random visitor identifier for a fresh experiment view.</p>
-          </div>
+          <p className="muted">Clears local planner data and assigns a new random identifier for a fresh Flagsmith view.</p>
           <button type="button" className="secondary" onClick={onNewVisitor}>Start as a new visitor</button>
         </div>
       </div>

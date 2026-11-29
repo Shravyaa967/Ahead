@@ -14,7 +14,7 @@ import type { ExpenseInput } from './components/ExpenseCapture';
 import { ExperimentLab } from './components/ExperimentLab';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { clearSentEventMemory, flushEventsSafely, sendEventOnce } from './lib/events';
-import { client, hasFlagsmithKey, isDevBuild } from './lib/flagsmith';
+import { client, hasFlagsmithKey } from './lib/flagsmith';
 import { getIdentity, makeId, rotateIdentity } from './lib/identity';
 import { formatDay, runwayDate, todayISO } from './lib/runway';
 import { useExperimentReadiness } from './lib/useExperimentReadiness';
@@ -71,8 +71,7 @@ export default function App() {
   const [pendingRemoval, setPendingRemoval] = useState<{ id: string; name: string } | null>(null);
   const [resetRequested, setResetRequested] = useState(false);
 
-  const previewAllowed = !hasFlagsmithKey || isDevBuild;
-  const previewActive = previewAllowed && previewArm !== null;
+  const previewActive = previewArm !== null;
   const readiness = useExperimentReadiness(identity);
   const connection: ConnectionStatus = !hasFlagsmithKey
     ? 'local'
@@ -81,6 +80,7 @@ export default function App() {
       : readiness === 'control'
         ? 'unavailable'
         : 'connecting';
+  const statusLabel = previewActive ? 'Review mode' : CONNECTION_LABELS[connection];
   // Conversions are only attributable when the form recorded a real exposure.
   const canMeasure = connection === 'connected' && !previewActive;
 
@@ -167,7 +167,7 @@ export default function App() {
         sendEventOnce(GOAL_EVENT);
         setAnnouncement('Expense saved. Your coverage date has been updated.');
       } else if (previewActive) {
-        setPreviewMessage('Saved locally in preview. No Flagsmith event was sent.');
+        setPreviewMessage('Saved locally in review mode. No Flagsmith event was sent.');
       } else {
         setAnnouncement('Expense saved locally. This visit is not counted in the experiment.');
       }
@@ -183,7 +183,7 @@ export default function App() {
         sendEventOnce(GUARDRAIL_EVENT);
         setAnnouncement('Expense undone.');
       } else if (withinWindow && previewActive) {
-        setPreviewMessage('Undone in preview. No Flagsmith event was sent.');
+        setPreviewMessage('Undone in review mode. No Flagsmith event was sent.');
       } else {
         setAnnouncement('Expense undone. This visit is not counted in the experiment.');
       }
@@ -265,7 +265,6 @@ export default function App() {
       previewArm={previewArm}
       onPreviewArmChange={setPreviewArm}
       previewActive={previewActive}
-      onPreviewSimulate={() => setPreviewMessage('Preview save only. Nothing was stored and no event was sent.')}
       onSave={saveExpense}
       runwayFor={runwayFor}
       hasCommitments={commitments.length > 0}
@@ -342,13 +341,10 @@ export default function App() {
           </div>
         </div>
         <div className="topbar-actions">
-          <span className={`status-chip ${connection}`} data-testid="connection-status" role="status" aria-live="polite">
+          <span className={`status-chip ${previewActive ? 'review' : connection}`} data-testid="connection-status" role="status" aria-live="polite">
             <span className="status-dot" aria-hidden="true" />
-            {CONNECTION_LABELS[connection]}
+            {statusLabel}
           </span>
-          <button type="button" className="ghost small" onClick={() => setView('lab')}>
-            Experiment details
-          </button>
         </div>
       </header>
 
@@ -511,7 +507,6 @@ export default function App() {
           <ExperimentLab
             hasKey={hasFlagsmithKey}
             connection={connection}
-            previewAllowed={previewAllowed}
             previewArm={previewArm}
             onPreviewArmChange={setPreviewArm}
             onNewVisitor={startNewVisitor}

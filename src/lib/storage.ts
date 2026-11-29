@@ -130,17 +130,6 @@ export function loadFunds(): number {
   return Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-export function loadSavedAt(): Record<string, number> {
-  const raw = parseJSON<unknown>(safeGet(SAVED_AT_KEY), {});
-  if (!isRecord(raw)) return {};
-  return Object.fromEntries(
-    Object.entries(raw).filter(
-      (entry): entry is [string, number] =>
-        typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] >= 0,
-    ),
-  );
-}
-
 export function persistExpenses(expenses: Expense[]): void {
   safeSet(EXPENSES_KEY, JSON.stringify(expenses));
 }
@@ -151,10 +140,6 @@ export function persistCommitments(commitments: Commitment[]): void {
 
 export function persistFunds(funds: number): void {
   safeSet(FUNDS_KEY, String(funds));
-}
-
-export function persistSavedAt(savedAt: Record<string, number>): void {
-  safeSet(SAVED_AT_KEY, JSON.stringify(savedAt));
 }
 
 /** Reset planner data and sent-event markers, but never remove the identity. */

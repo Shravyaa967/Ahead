@@ -51,8 +51,9 @@ The product uses Flagsmith for one focused question: **does putting the amount f
 - **Date-aware.** Future-dated expenses do not reduce today's coverage; they count from their own date onward.
 - **Private by design.** Expense details stay in `localStorage`, are validated on load, and corrupt entries are dropped instead of breaking the app.
 - **Failure is a product decision.** If Flagsmith errors or takes longer than ~2.5 seconds, the app shows the standard form without mounting the exposure hook and without sending product events.
-- **Stable exposure.** The form is mounted once per visitor identity, so navigating views or opening the Lab cannot create a second exposure.
+- **Stable exposure.** The form is mounted once per visitor identity, and a local exposure marker prevents a second exposure when review mode is switched back to Follow Flagsmith.
 - **An honest Lab.** The Experiment Lab explains the A/B choice, the data boundary and the published result. It never prints raw visitor identifiers and never creates an exposure.
+- **Safe review switch.** Standard and Guided can be inspected locally in any build. Review mode creates no exposure, sends no events and still saves normally in the browser.
 - **Real app states.** Loading, fallback, storage-blocked, validation, confirmation, empty, error and success states are explicit.
 
 ---
@@ -120,7 +121,7 @@ The **Experiment Lab** view turns the Flagsmith wiring into a product explanatio
 - labels local, connecting and fallback states instead of presenting them as live assignments;
 - reads the flag with `useFlags` only, so opening it never records an exposure;
 - offers **Start as a new visitor** behind an in-app confirmation;
-- offers **Local preview** only without a key or in a dev build. It sends no events and records no exposure, and is absent from production builds with a key.
+- offers a **Review treatments** switch on every build: Follow Flagsmith, Standard or Guided. It creates no new exposure and sends no events; saving still works locally.
 
 ---
 
@@ -133,7 +134,7 @@ npm run verify
 
 `npm run verify` builds the production app with a dummy client key, intercepts both arms in Playwright and checks the wiring end to end. It verifies code behaviour; it does not verify Flagsmith project configuration and does not produce experiment results.
 
-`scripts/verify.mjs` checks the build, shared identity, exactly one exposure per visitor, exposure stability across view navigation, both arms, event payload privacy, fallback event suppression, preview gating, lifecycle flushes, source wiring, and that the Lab hides raw identifiers and shows the honest result. Read that file for the current assertion list.
+`scripts/verify.mjs` checks the build, shared identity, exactly one exposure per visitor, exposure stability across view navigation, both arms, event payload privacy, fallback event suppression, the production review switch's isolation from exposures and events, lifecycle flushes, source wiring, and that the Lab hides raw identifiers and shows the honest result. Read that file for the current assertion list.
 
 Run the full local gate with:
 
@@ -214,6 +215,7 @@ The build reads the client-side key from the Actions secret `VITE_FLAGSMITH_ENVI
 - `src/lib/flagsmith.ts` — one client, events enabled, no default flags
 - `src/lib/useExperimentReadiness.ts` — server-ready gate with error/timeout latch
 - `src/lib/events.ts` — name-only events, once per identity, guarded flush
+- `src/lib/exposure.ts` — remembers the arm after the one live exposure
 - `src/lib/storage.ts` — validated local persistence with in-memory fallback
 - `src/lib/runway.ts` — local-date, date-aware coverage calculation
 - `src/components/ExpenseCapture.tsx` — the only `useExperiment` call site

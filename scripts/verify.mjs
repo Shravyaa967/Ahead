@@ -372,10 +372,49 @@ async function main() {
       assert(config.includes("export const GUARDRAIL_EVENT = 'expense_quick_undo'"), 'wrong guardrail event');
     });
 
-    await check('12 local preview is gated and lifecycle flushes are wired', async () => {
-      for (const entry of [guided, control]) {
-        assert((await entry.page.locator('[data-testid="local-preview"]').count()) === 0, 'preview visible in production build with a key');
-      }
+    await check('12 review switch is available in production and never sends events', async () => {
+      const review = await openArm(browser, 'guided', fixture);
+      contexts.push(review.context);
+      const exposureCount = () =>
+        events(review.state).filter(
+          (event) => event.event === '$flag_exposure' && event.feature_name === FLAG_NAME,
+        ).length;
+      // Flush the buffered exposure without creating a conversion first.
+      await review.page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await waitFor(() => exposureCount() === 1, 'initial exposure was not sent');
+
+      await review.page.locator('[data-testid="nav-lab"]').click();
+      await review.page.getByTestId('review-mode').waitFor({ timeout: 4000 });
+      assert(
+        (await review.page.getByRole('button', { name: 'Simulate save' }).count()) === 0,
+        'fake simulate button is present',
+      );
+      await review.page.getByTestId('review-standard').click();
+      await review.page.getByTestId('review-guided').click();
+      assert(exposureCount() === 1, `review switch created ${exposureCount()} exposures`);
+
+      await review.page.getByTestId('review-open-form').click();
+      await waitFor(
+        () => review.page.locator('[data-testid="review-banner"]').isVisible(),
+        'review banner did not render',
+      );
+      await review.page.locator('[data-testid="amount-input"]').fill('18');
+      await review.page.locator('[data-testid="save-expense"]').click();
+      await review.page.locator('[data-testid="expense-row"]').first().waitFor({ timeout: 4000 });
+      await delay(300);
+      assert(exposureCount() === 1, 'review save created another exposure');
+      assert(productEvents(review.state, GOAL_EVENT).length === 0, 'review save sent a conversion event');
+
+      await review.page.getByTestId('form-review-off').click();
+      await review.page.locator('form[data-arm="guided"]').waitFor({ timeout: 4000 });
+      await review.page.locator('[data-testid="amount-input"]').fill('19');
+      await review.page.locator('[data-testid="save-expense"]').click();
+      await waitFor(
+        () => productEvents(review.state, GOAL_EVENT).length === 1,
+        'live save after review did not send an event',
+      );
+      assert(exposureCount() === 1, 'returning to Flagsmith created another exposure');
+
       const app = readFileSync(path.join(root, 'src', 'App.tsx'), 'utf8');
       const eventsSource = readFileSync(path.join(root, 'src', 'lib', 'events.ts'), 'utf8');
       assert(app.includes("'pagehide'") && app.includes("'visibilitychange'"), 'missing lifecycle flush listeners');

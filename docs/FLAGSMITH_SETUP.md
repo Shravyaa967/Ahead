@@ -67,7 +67,7 @@ The earlier experiment `1624` was completed with two enrolled visitors and no co
 
 - `useExperiment('expense_capture_flow')` is called only inside `src/components/ExpenseCapture.tsx`, and only after server flags have loaded.
 - `useFlags` is used only in `src/components/ExperimentLab.tsx` as a read-only diagnostic; it never creates an exposure.
-- The form is mounted once per visitor identity, so view navigation does not create a second exposure.
+- The form is mounted once per visitor identity, and a local exposure marker reuses the recorded arm after a review switch, so navigation or toggling review mode does not create a second exposure.
 - Identity is a stable random `ahead_<uuid>` value in `localStorage`, with an in-memory fallback. It is never rendered in the app UI.
 - The same identity is used for flags, exposures and product events.
 - `first_expense_saved` is sent once per identity from `saveExpense()` only when a real exposure was recorded.
@@ -75,6 +75,7 @@ The earlier experiment `1624` was completed with two enrolled visitors and no co
 - Product events carry names only: no amounts, categories, notes, dates, IDs, traits or values.
 - `trackEvent()` is followed by a guarded immediate flush, with additional flushes on `pagehide` and hidden `visibilitychange`.
 - On Flagsmith error or a ~2.5 second timeout, the app latches the standard experience without mounting the exposure hook and sends no product events.
+- The **Review treatments** switch defaults to Follow Flagsmith. Choosing Standard or Guided locally unmounts the exposure hook and suppresses product events; it is a visual check, not a traffic source.
 
 ## Reproducible checks
 
