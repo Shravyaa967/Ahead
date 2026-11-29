@@ -6,7 +6,7 @@ It is a local-first money planner. Expenses, bills, dated income and available f
 
 - **Repository:** <https://github.com/Shravyaa967/Ahead>
 - **Released site:** <https://shravyaa967.github.io/Ahead/>
-- **Final complete demo:** [watch online](https://shravyaa967.github.io/Ahead/watch.html) · [MP4](https://raw.githubusercontent.com/Shravyaa967/Ahead/main/demo-final.mp4) · [Flagsmith results](https://raw.githubusercontent.com/Shravyaa967/Ahead/main/02-experiment-detail-results.png)
+- **Final complete demo:** [watch online](https://shravyaa967.github.io/Ahead/watch.html) · [MP4](https://raw.githubusercontent.com/Shravyaa967/Ahead/main/demo-proper.mp4) · [Flagsmith results](https://raw.githubusercontent.com/Shravyaa967/Ahead/main/02-experiment-detail-results.png)
 
 ![Spend Shadow overview](docs/screenshot.png)
 
@@ -139,7 +139,7 @@ The optional traffic simulator is dry-run by default. Live traffic and result re
 - Coverage only considers expenses, bills and income entered here.
 - The illustrative walkthrough uses synthetic data and intercepted flags; it is not experiment evidence.
 - No authoritative results are bundled with this repository. Flagsmith is the source of truth.
-- The included final walkthrough is a 1:50 narrated screen demo with natural female voice; its product portion uses synthetic local data and intercepted flags, so it is not experiment evidence.
+- The included final walkthrough is a 2:46 single-screen narrated demo with natural female voice; its product portion uses synthetic local data and intercepted flags, so it is not experiment evidence. Results are pending, and the two completed experiments in the Flagsmith list were simulated pipeline tests.
 
 ---
 
