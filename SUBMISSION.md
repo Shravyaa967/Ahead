@@ -3,8 +3,8 @@
 - **Repository:** https://github.com/Shravyaa967/Ahead/
 - **README:** https://github.com/Shravyaa967/Ahead/blob/main/README.md
 - **Live app:** https://shravyaa967.github.io/Ahead/
-- **Split-screen narrated demo (1:35, under 3 minutes):** https://raw.githubusercontent.com/Shravyaa967/Ahead/main/demo-split.mp4
-- **Previous short demo:** https://raw.githubusercontent.com/Shravyaa967/Ahead/main/demo-2min.mp4
+- **Main demo — real dynamic split-screen (0:55):** https://raw.githubusercontent.com/Shravyaa967/Ahead/main/demo-real.mp4
+- **Earlier split-screen demo:** https://raw.githubusercontent.com/Shravyaa967/Ahead/main/demo-split.mp4
 
 ## Flagsmith experimentation results screenshot
 
@@ -19,7 +19,7 @@ The experiment **Manual vs Guided Expense Capture** is running with a 50/50 spli
 
 - The problem: a healthy balance can still hide future commitment shortfalls.
 - The real app: Spend Shadow compares baseline and hypothetical future coverage before anything is saved.
-- Flagsmith: the `expense_capture_flow` flag controls the Control vs Guided form, and the dashboard shows the live experiment, metrics, and current results state.
+- The real Flagsmith dashboard: the running experiment, results state, metrics, and the `expense_capture_flow` flag are navigated live.
 
 ## Verification
 
@@ -27,4 +27,4 @@ The experiment **Manual vs Guided Expense Capture** is running with a 50/50 spli
 - Unit and browser verification: PASS
 - Live deployment: PASS
 - Flagsmith live request: PASS
-- Demo video: PASS (1:35, under 3 minutes)
+- Demo video: PASS (0:55, under 3 minutes)
