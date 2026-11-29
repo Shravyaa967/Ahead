@@ -163,6 +163,7 @@ The optional traffic simulator is dry-run by default. Live traffic and result re
 - `docs/FLAGSMITH_SETUP.md` — configuration reference
 - `docs/EXPERIMENT_RESULT.md` — experiment status note
 - `docs/screenshot.png` — product screenshot
+- `public/watch.html` — hosted narrated demo player
 
 Private working notes and verification evidence are kept in the git-ignored `.private/` folder and are not part of the published project.
 
