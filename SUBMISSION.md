@@ -3,8 +3,7 @@
 - **Repository:** https://github.com/Shravyaa967/Ahead/
 - **README:** https://github.com/Shravyaa967/Ahead/blob/main/README.md
 - **Live app:** https://shravyaa967.github.io/Ahead/
-- **Main demo — real dynamic split-screen (0:55):** https://raw.githubusercontent.com/Shravyaa967/Ahead/main/demo-real.mp4
-- **Earlier split-screen demo:** https://raw.githubusercontent.com/Shravyaa967/Ahead/main/demo-split.mp4
+- **Final complete demo — real split-screen, natural female voice (1:50):** https://raw.githubusercontent.com/Shravyaa967/Ahead/main/demo-final.mp4
 
 ## Flagsmith experimentation results screenshot
 
@@ -15,11 +14,12 @@
 
 The experiment **Manual vs Guided Expense Capture** is running with a 50/50 split. Results are authoritative in Flagsmith; no result figures are fabricated.
 
-## What the video shows
+## What the final video shows
 
 - The problem: a healthy balance can still hide future commitment shortfalls.
 - The real app: Spend Shadow compares baseline and hypothetical future coverage before anything is saved.
 - The real Flagsmith dashboard: the running experiment, results state, metrics, and the `expense_capture_flow` flag are navigated live.
+- The voice is a natural female narration, and the video is under 3 minutes.
 
 ## Verification
 
@@ -27,4 +27,4 @@ The experiment **Manual vs Guided Expense Capture** is running with a 50/50 spli
 - Unit and browser verification: PASS
 - Live deployment: PASS
 - Flagsmith live request: PASS
-- Demo video: PASS (0:55, under 3 minutes)
+- Final demo video: PASS (1:50, under 3 minutes)
