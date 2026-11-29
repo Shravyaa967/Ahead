@@ -1,14 +1,22 @@
 import type { Commitment, Expense } from '../types';
+import { isValidMinor } from './money';
 
 export interface RunwayInput {
-  funds: number;
+  fundsMinor: number;
   expenses: Expense[];
   commitments: Commitment[];
   today?: Date;
 }
 
-function isISODate(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+export function isISODate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day
+  );
 }
 
 /** Calendar date in the visitor's local timezone, not UTC. */
@@ -19,8 +27,16 @@ export function localISODate(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function balanceMinor(value: unknown): number {
+  return isValidMinor(value, true) ? value : 0;
+}
+
+function positiveMinor(value: unknown): number {
+  return isValidMinor(value) ? value : 0;
+}
+
 function addToDay(map: Map<string, number>, day: string, amount: number): void {
-  if (!isISODate(day) || !Number.isFinite(amount) || amount <= 0) return;
+  if (!isISODate(day) || amount <= 0) return;
   map.set(day, (map.get(day) ?? 0) + amount);
 }
 
@@ -28,25 +44,26 @@ function addToDay(map: Map<string, number>, day: string, amount: number): void {
  * Money stops covering listed commitments on the first commitment date when
  * remaining funds, minus expenses dated on or before that date and every
  * commitment due on or before it, becomes negative. Past commitments are
- * counted today, and an exact tie is still covered.
+ * counted today, and an exact tie is still covered. Amounts are integer paise.
  */
 export function runwayDate(input: RunwayInput): string | null {
-  const { commitments, expenses, funds } = input;
+  const { commitments, expenses } = input;
   if (commitments.length === 0) return null;
 
+  const fundsMinor = balanceMinor(input.fundsMinor);
   const todayISO = localISODate(input.today ?? new Date());
   const expenseDays = new Map<string, number>();
-  expenses.forEach((expense) => addToDay(expenseDays, expense.date, expense.amount));
+  expenses.forEach((expense) => addToDay(expenseDays, expense.date, positiveMinor(expense.amountMinor)));
 
   const spentTodayAndEarlier = Array.from(expenseDays.entries()).reduce(
     (sum, [day, amount]) => (day <= todayISO ? sum + amount : sum),
     0,
   );
-  if (funds - spentTodayAndEarlier <= 0) return todayISO;
+  if (fundsMinor - spentTodayAndEarlier <= 0) return todayISO;
 
   const dueDays = new Map<string, number>();
   commitments.forEach((commitment) => {
-    addToDay(dueDays, commitment.dueDate < todayISO ? todayISO : commitment.dueDate, commitment.amount);
+    addToDay(dueDays, commitment.dueDate < todayISO ? todayISO : commitment.dueDate, positiveMinor(commitment.amountMinor));
   });
 
   const futureExpenseDays = Array.from(expenseDays.keys())
@@ -63,7 +80,7 @@ export function runwayDate(input: RunwayInput): string | null {
       expenseIndex += 1;
     }
     committed += dueDays.get(day) ?? 0;
-    if (funds - spent - committed < 0) return day;
+    if (fundsMinor - spent - committed < 0) return day;
   }
 
   return null;

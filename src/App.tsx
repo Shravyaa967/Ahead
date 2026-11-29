@@ -3,7 +3,6 @@ import type { FormEvent } from 'react';
 import {
   CATEGORIES,
   EXPERIMENT_DASHBOARD_URL,
-  EXPERIMENT_RESULT_URL,
   GOAL_EVENT,
   GUARDRAIL_EVENT,
   QUICK_UNDO_WINDOW_MS,
@@ -15,8 +14,10 @@ import { ExperimentLab } from './components/ExperimentLab';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { clearSentEventMemory, flushEventsSafely, sendEventOnce } from './lib/events';
 import { client, hasFlagsmithKey } from './lib/flagsmith';
+import { getExposedArm } from './lib/exposure';
 import { getIdentity, makeId, rotateIdentity } from './lib/identity';
 import { formatDay, runwayDate, todayISO } from './lib/runway';
+import { formatMinor, moneyError, parseBalance, parseSpend } from './lib/money';
 import { useExperimentReadiness } from './lib/useExperimentReadiness';
 import {
   clearPlannerData,
@@ -43,12 +44,10 @@ const CONNECTION_LABELS: Record<ConnectionStatus, string> = {
   unavailable: 'Standard fallback',
 };
 
+const NO_SHORTFALL = 'No shortfall in this window';
+
 function asCategory(value: string): Category {
   return CATEGORIES.includes(value as Category) ? (value as Category) : 'Other';
-}
-
-function money(value: number): string {
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value);
 }
 
 export default function App() {
@@ -56,8 +55,8 @@ export default function App() {
   const [identity, setIdentity] = useState(getIdentity);
   const [expenses, setExpenses] = useState<Expense[]>(loadExpenses);
   const [commitments, setCommitments] = useState<Commitment[]>(loadCommitments);
-  const [funds, setFunds] = useState(loadFunds);
-  const [fundsDraft, setFundsDraft] = useState(() => String(funds));
+  const [fundsMinor, setFundsMinor] = useState(loadFunds);
+  const [fundsDraft, setFundsDraft] = useState(() => String(loadFunds() / 100));
   const [fundsError, setFundsError] = useState('');
   const [previewArm, setPreviewArm] = useState<'control' | 'guided' | null>(null);
   const [previewMessage, setPreviewMessage] = useState('');
@@ -81,8 +80,14 @@ export default function App() {
         ? 'unavailable'
         : 'connecting';
   const statusLabel = previewActive ? 'Review mode' : CONNECTION_LABELS[connection];
-  // Conversions are only attributable when the form recorded a real exposure.
-  const canMeasure = connection === 'connected' && !previewActive;
+
+  // A conversion is attributable only when this identity has a recorded
+  // exposure. The check happens at save time because the exposure marker is
+  // written in an effect after the live form renders.
+  const canMeasure = useCallback(
+    () => connection === 'connected' && !previewActive && getExposedArm() !== null,
+    [connection, previewActive],
+  );
 
   useEffect(() => {
     const onHide = () => flushEventsSafely();
@@ -99,8 +104,8 @@ export default function App() {
 
   useEffect(() => persistExpenses(expenses), [expenses]);
   useEffect(() => persistCommitments(commitments), [commitments]);
-  useEffect(() => persistFunds(funds), [funds]);
-  useEffect(() => setStorageBlocked(storageWriteBlocked()), [expenses, commitments, funds]);
+  useEffect(() => persistFunds(fundsMinor), [fundsMinor]);
+  useEffect(() => setStorageBlocked(storageWriteBlocked()), [expenses, commitments, fundsMinor]);
   useEffect(() => {
     if (!announcement) return undefined;
     const timer = window.setTimeout(() => setAnnouncement(''), 4000);
@@ -108,17 +113,17 @@ export default function App() {
   }, [announcement]);
 
   const runwayFor = useCallback(
-    (additionalSpend: number) => {
-      const safeAdditional = Number.isFinite(additionalSpend) ? Math.max(0, additionalSpend) : 0;
+    (additionalSpendMinor: number) => {
+      const safeAdditional = Number.isFinite(additionalSpendMinor) ? Math.max(0, additionalSpendMinor) : 0;
       return formatDay(
         runwayDate({
-          funds: funds - safeAdditional,
+          fundsMinor: fundsMinor - safeAdditional,
           expenses,
           commitments,
         }),
       );
     },
-    [funds, expenses, commitments],
+    [fundsMinor, expenses, commitments],
   );
 
   const overviewRunway = useMemo(() => runwayFor(0), [runwayFor]);
@@ -126,8 +131,8 @@ export default function App() {
     () => [...commitments].sort((a, b) => a.dueDate.localeCompare(b.dueDate)),
     [commitments],
   );
-  const commitmentTotal = useMemo(
-    () => commitments.reduce((sum, item) => sum + item.amount, 0),
+  const commitmentTotalMinor = useMemo(
+    () => commitments.reduce((sum, item) => sum + item.amountMinor, 0),
     [commitments],
   );
   const today = todayISO();
@@ -135,13 +140,13 @@ export default function App() {
     () => sortedCommitments.filter((item) => item.dueDate >= today),
     [sortedCommitments, today],
   );
-  const upcomingTotal = useMemo(
-    () => upcomingCommitments.reduce((sum, item) => sum + item.amount, 0),
+  const upcomingTotalMinor = useMemo(
+    () => upcomingCommitments.reduce((sum, item) => sum + item.amountMinor, 0),
     [upcomingCommitments],
   );
   const nextCommitment = upcomingCommitments[0];
-  const spentTotal = useMemo(
-    () => expenses.reduce((sum, item) => sum + item.amount, 0),
+  const spentTotalMinor = useMemo(
+    () => expenses.reduce((sum, item) => sum + item.amountMinor, 0),
     [expenses],
   );
   const visibleExpenses = useMemo(
@@ -156,14 +161,14 @@ export default function App() {
     (input: ExpenseInput) => {
       const expense: Expense = {
         id: makeId(),
-        amount: input.amount,
+        amountMinor: input.amountMinor,
         category: asCategory(input.category),
         date: input.date,
         note: input.note,
         savedAt: Date.now(),
       };
       setExpenses((previous) => [expense, ...previous]);
-      if (canMeasure) {
+      if (canMeasure()) {
         sendEventOnce(GOAL_EVENT);
         setAnnouncement('Expense saved. Your coverage date has been updated.');
       } else if (previewActive) {
@@ -179,7 +184,7 @@ export default function App() {
     (expense: Expense) => {
       setExpenses((previous) => previous.filter((item) => item.id !== expense.id));
       const withinWindow = Date.now() - expense.savedAt <= QUICK_UNDO_WINDOW_MS;
-      if (withinWindow && canMeasure) {
+      if (withinWindow && canMeasure()) {
         sendEventOnce(GUARDRAIL_EVENT);
         setAnnouncement('Expense undone.');
       } else if (withinWindow && previewActive) {
@@ -193,27 +198,26 @@ export default function App() {
 
   const updateFunds = useCallback((raw: string) => {
     setFundsDraft(raw);
-    const trimmed = raw.trim();
-    const parsed = Number(trimmed);
-    if (trimmed !== '' && Number.isFinite(parsed) && parsed >= 0) {
+    const parsed = parseBalance(raw);
+    if (parsed !== null) {
       setFundsError('');
-      setFunds(parsed);
+      setFundsMinor(parsed);
     } else {
-      setFundsError('Enter a non-negative amount.');
+      setFundsError(moneyError('Available funds', true));
     }
   }, []);
 
   const addCommitment = (event: FormEvent) => {
     event.preventDefault();
-    const amount = Number(commitmentAmount);
-    if (!commitmentName.trim() || !Number.isFinite(amount) || amount <= 0 || !commitmentDate) {
-      setCommitmentError('Add a name, a positive amount and a due date.');
+    const amountMinor = parseSpend(commitmentAmount);
+    if (!commitmentName.trim() || amountMinor === null || !commitmentDate) {
+      setCommitmentError(`Add a name, ${moneyError('an amount')} and a due date.`);
       return;
     }
     setCommitmentError('');
     setCommitments((previous) => [
       ...previous,
-      { id: makeId(), name: commitmentName.trim(), amount, dueDate: commitmentDate },
+      { id: makeId(), name: commitmentName.trim().slice(0, 120), amountMinor, dueDate: commitmentDate },
     ]);
     setCommitmentName('');
     setCommitmentAmount('');
@@ -244,7 +248,7 @@ export default function App() {
     setIdentity(nextIdentity);
     setExpenses([]);
     setCommitments([]);
-    setFunds(0);
+    setFundsMinor(0);
     setFundsDraft('0');
     setFundsError('');
     setExpenseFilter('all');
@@ -297,7 +301,7 @@ export default function App() {
             return (
               <li key={expense.id} data-testid="expense-row" data-expense-id={expense.id}>
                 <div>
-                  <strong>{money(expense.amount)}</strong>
+                  <strong>{formatMinor(expense.amountMinor)}</strong>
                   <span>{expense.category} · {expense.date}</span>
                   {expense.note && <small>{expense.note}</small>}
                 </div>
@@ -306,7 +310,7 @@ export default function App() {
                     type="button"
                     className="link"
                     data-testid="undo-expense"
-                    aria-label={`Undo ${money(expense.amount)} ${expense.category} expense`}
+                    aria-label={`Undo ${formatMinor(expense.amountMinor)} ${expense.category} expense`}
                     onClick={() => undoExpense(expense)}
                   >
                     Undo
@@ -325,7 +329,7 @@ export default function App() {
   const captureView = view === 'overview' || view === 'expenses';
   const runwayExplanation = commitments.length === 0
     ? 'Add a commitment to get a dated runway.'
-    : overviewRunway === 'no dated runway yet'
+    : overviewRunway === NO_SHORTFALL
       ? 'All listed commitments are covered by what you have entered.'
       : `Recorded bills first stop being fully covered on ${overviewRunway}.`;
 
@@ -391,13 +395,11 @@ export default function App() {
               <div className="summary-grid">
                 <div className="card stat">
                   <span>Available funds</span>
-                  <strong data-testid="funds-total">{money(funds)}</strong>
+                  <strong data-testid="funds-total">{formatMinor(fundsMinor)}</strong>
                   <label>
                     Update funds
                     <input
-                      type="number"
-                      min="0"
-                      step="0.01"
+                      type="text"
                       inputMode="decimal"
                       value={fundsDraft}
                       onChange={(event) => updateFunds(event.target.value)}
@@ -416,7 +418,7 @@ export default function App() {
                 <div className="card stat">
                   <span>Saved expenses</span>
                   <strong>{expenses.length}</strong>
-                  <small>{money(spentTotal)} recorded</small>
+                  <small>{formatMinor(spentTotalMinor)} recorded</small>
                 </div>
               </div>
 
@@ -424,16 +426,16 @@ export default function App() {
                 <div>
                   <span>Next commitment</span>
                   <strong>{nextCommitment ? nextCommitment.name : 'None scheduled'}</strong>
-                  <small>{nextCommitment ? `${money(nextCommitment.amount)} · ${formatDay(nextCommitment.dueDate)}` : 'Add one to drive the runway.'}</small>
+                  <small>{nextCommitment ? `${formatMinor(nextCommitment.amountMinor)} · ${formatDay(nextCommitment.dueDate)}` : 'Add one to drive the runway.'}</small>
                 </div>
                 <div>
                   <span>Upcoming burden</span>
                   <strong>{upcomingCommitments.length} payment(s)</strong>
-                  <small>{money(upcomingTotal)} due from today</small>
+                  <small>{formatMinor(upcomingTotalMinor)} due from today</small>
                 </div>
                 <div>
                   <span>What the date means</span>
-                  <strong>{commitments.length === 0 ? 'Awaiting commitments' : 'Coverage ends'}</strong>
+                  <strong>{commitments.length === 0 ? 'Awaiting commitments' : overviewRunway === NO_SHORTFALL ? 'Covered' : 'Coverage ends'}</strong>
                   <small>{runwayExplanation}</small>
                 </div>
               </div>
@@ -460,7 +462,7 @@ export default function App() {
               <h2>Add a commitment</h2>
               <form className="inline-form" onSubmit={addCommitment}>
                 <label>Name<input value={commitmentName} onChange={(event) => setCommitmentName(event.target.value)} maxLength={120} required /></label>
-                <label>Amount<input type="number" min="0.01" step="0.01" inputMode="decimal" value={commitmentAmount} onChange={(event) => setCommitmentAmount(event.target.value)} required /></label>
+                <label>Amount<input type="text" inputMode="decimal" value={commitmentAmount} onChange={(event) => setCommitmentAmount(event.target.value)} placeholder="0.00" required /></label>
                 <label>Due date<input type="date" value={commitmentDate} onChange={(event) => setCommitmentDate(event.target.value)} required /></label>
                 <button type="submit">Add</button>
               </form>
@@ -469,7 +471,7 @@ export default function App() {
             <div className="card">
               <div className="card-head">
                 <h2>Your commitments</h2>
-                <span className="count">{commitments.length} · {money(commitmentTotal)} total</span>
+                <span className="count">{commitments.length} · {formatMinor(commitmentTotalMinor)} total</span>
               </div>
               {commitments.length === 0 ? (
                 <p className="empty">No commitments yet. Add one to see which bills stay covered.</p>
@@ -481,7 +483,7 @@ export default function App() {
                       <li key={item.id}>
                         <div>
                           <strong>{item.name}</strong>
-                          <span>{money(item.amount)} · due {formatDay(item.dueDate)}</span>
+                          <span>{formatMinor(item.amountMinor)} · due {formatDay(item.dueDate)}</span>
                         </div>
                         <div className="row-action">
                           <span className={`due-badge ${overdue ? 'overdue' : ''}`}>{overdue ? 'Past due' : 'Upcoming'}</span>
@@ -518,11 +520,8 @@ export default function App() {
       <footer className="app-footer">
         <span>Expense details stay in this browser. No account, no financial upload.</span>
         <div className="footer-links">
-          <a href={EXPERIMENT_RESULT_URL} target="_blank" rel="noreferrer">
-            Read the experiment result<span className="sr-only"> (opens in a new tab)</span>
-          </a>
           <a href={EXPERIMENT_DASHBOARD_URL} target="_blank" rel="noreferrer">
-            Flagsmith dashboard<span className="sr-only"> (opens in a new tab)</span>
+            Experiment notes<span className="sr-only"> (opens in a new tab)</span>
           </a>
         </div>
       </footer>

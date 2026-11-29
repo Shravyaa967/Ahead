@@ -4,7 +4,7 @@ export type Category = (typeof CATEGORIES)[number];
 
 export interface Expense {
   id: string;
-  amount: number;
+  amountMinor: number;
   category: Category;
   date: string;
   note: string;
@@ -14,7 +14,7 @@ export interface Expense {
 export interface Commitment {
   id: string;
   name: string;
-  amount: number;
+  amountMinor: number;
   dueDate: string;
 }
 

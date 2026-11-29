@@ -30,26 +30,24 @@ describe('ExperimentLab', () => {
         enabled: true,
         value: 'guided',
         variant: 'guided',
-        experiment: { id: 1734, inExperiment: true },
+        experiment: { inExperiment: true },
       },
     });
   });
 
   afterEach(cleanup);
 
-  it('explains the experience without rendering a raw visitor identifier', () => {
+  it('explains the experience without raw identifiers or invented results', () => {
     renderLab('connected');
     const text = document.body.textContent ?? '';
     expect(text).toContain('Guided');
-    expect(text).toContain('A/B test');
-    expect(text).toContain('Published result snapshot');
-    expect(text).toContain('Inconclusive');
-    expect(text).toContain('312');
-    expect(text).toContain('71.6%');
-    expect(text).toContain('60.8%');
-    expect(text).toContain('[-1.5%, 36.8%]');
-    expect(text).toContain('crosses zero');
-    expect(text).toContain('four-day hypothesis window has not elapsed');
+    expect(text).toContain('One form, two experiences');
+    expect(text).toContain('Pipeline test, not a result');
+    expect(text).toContain('simulated visitors, not a result');
+    expect(text).toContain('95% credible interval');
+    expect(text).not.toContain('71.6%');
+    expect(text).not.toContain('60.8%');
+    expect(text).not.toContain('1734');
     expect(text).not.toMatch(/ahead_[0-9a-f-]{36}/i);
   });
 

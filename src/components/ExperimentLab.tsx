@@ -3,25 +3,9 @@ import {
   CONTROL_VALUE,
   EXPERIMENT_DASHBOARD_URL,
   EXPERIMENT_NAME,
-  EXPERIMENT_RESULT_URL,
+  EXPERIMENT_QUESTION,
   FLAG_NAME,
-  GOAL_EVENT,
-  GOAL_METRIC_NAME,
   GUIDED_VALUE,
-  GUARDRAIL_EVENT,
-  GUARDRAIL_METRIC_NAME,
-  HYPOTHESIS,
-  RESULT_CHANCE_TO_BEST,
-  RESULT_CONTROL_RATE,
-  RESULT_CREDIBLE_INTERVAL,
-  RESULT_DECISION,
-  RESULT_DELIVERY,
-  RESULT_ENROLLED,
-  RESULT_GUIDED_RATE,
-  RESULT_LIFT,
-  RESULT_SNAPSHOT_DATE,
-  RESULT_STATUS,
-  RESULT_SUMMARY,
 } from '../config';
 import type { Arm, ConnectionStatus } from '../types';
 
@@ -43,27 +27,23 @@ export function ExperimentLab({
   onOpenForm,
 }: ExperimentLabProps) {
   // Read-only observation. This hook must not be the experiment hook: the Lab
-  // is a diagnostic screen and does not create an exposure.
+  // is an explanation screen and does not create an exposure.
   const flags = useFlags([FLAG_NAME]);
   const observed = flags[FLAG_NAME];
   const assigned = observed?.variant ?? observed?.value;
   const observedArm = assigned === GUIDED_VALUE ? GUIDED_VALUE : CONTROL_VALUE;
   const canObserve = hasKey && connection === 'connected' && Boolean(observed);
   const experienceName = observedArm === GUIDED_VALUE ? 'Guided' : 'Standard';
-  const reviewName = previewArm === GUIDED_VALUE ? 'Guided' : 'Standard';
-  const reviewNote = previewArm
-    ? ` Review mode is showing ${reviewName.toLowerCase()} locally; the live assignment above is unchanged.`
-    : '';
 
   const observationCopy = !hasKey
-    ? 'Local mode. No key is configured, so the standard form is shown and nothing is sent to Flagsmith.'
+    ? 'Local mode. No experiment is configured here, so the standard form is shown and nothing is sent.'
     : connection === 'connecting'
-      ? 'Checking your experience with Flagsmith…'
+      ? 'Checking your experience…'
       : connection === 'unavailable'
         ? 'The experiment service did not respond, so the standard form is shown. This visit was not counted.'
         : canObserve
           ? `Flagsmith selected the ${experienceName.toLowerCase()} form for this browser.`
-          : 'No live assignment is available in this mode.';
+          : 'No live form choice is available in this mode.';
 
   return (
     <section className="view-stack">
@@ -71,7 +51,7 @@ export function ExperimentLab({
         <div>
           <span className="eyebrow">Experiment Lab</span>
           <h1>{EXPERIMENT_NAME}</h1>
-          <p className="muted">How Flagsmith chooses the form, and where the result is read.</p>
+          <p className="muted">How the form is chosen, what is measured, and where to read the result.</p>
         </div>
         <span className="read-only-badge">Read-only · no exposure</span>
       </header>
@@ -82,128 +62,51 @@ export function ExperimentLab({
           <strong>{canObserve ? experienceName : connection === 'unavailable' ? 'Standard' : 'Not assigned yet'}</strong>
           <span>{canObserve ? (observedArm === GUIDED_VALUE ? 'Guided capture' : 'Standard capture') : 'No live assignment'}</span>
         </div>
-        <p>{observationCopy}{reviewNote}</p>
+        <p>{observationCopy}</p>
       </div>
 
       <div className="card">
         <span className="eyebrow">What we are testing</span>
         <h2>One form, two experiences</h2>
         <p className="muted">
-          The A/B test compares <strong>Standard</strong> (control) with <strong>Guided</strong>.
+          The test compares <strong>Standard</strong> with <strong>Guided</strong>.
           The guided form puts the amount first and updates the dated runway while it is typed.
         </p>
-        <p className="target-label">Target being tested — not an observed result</p>
-        <p className="hypothesis">{HYPOTHESIS}</p>
-        <dl className="contract">
-          <div>
-            <dt>Primary measure</dt>
-            <dd>{GOAL_METRIC_NAME} — did the visitor save an expense?</dd>
-          </div>
-          <div>
-            <dt>Guardrail</dt>
-            <dd>{GUARDRAIL_METRIC_NAME} — did the visitor immediately undo it?</dd>
-          </div>
-        </dl>
-        <details className="technical-details">
-          <summary>Technical contract</summary>
-          <dl className="contract">
-            <div>
-              <dt>Flag</dt>
-              <dd><code>{FLAG_NAME}</code></dd>
-            </div>
-            <div>
-              <dt>Arms</dt>
-              <dd><code>{CONTROL_VALUE}</code> / <code>{GUIDED_VALUE}</code></dd>
-            </div>
-            <div>
-              <dt>Events</dt>
-              <dd><code>{GOAL_EVENT}</code> and <code>{GUARDRAIL_EVENT}</code>, names only</dd>
-            </div>
-          </dl>
-        </details>
+        <p className="hypothesis">{EXPERIMENT_QUESTION}</p>
       </div>
 
       <div className="card">
         <span className="eyebrow">How the experiment runs</span>
-        <h2>Assignment to decision</h2>
-        <ol className="experiment-flow">
-          <li>
-            <span>01</span>
-            <div>
-              <strong>Flagsmith assigns the form</strong>
-              <p>A stable, random visitor identifier decides Standard or Guided once.</p>
-            </div>
-          </li>
-          <li>
-            <span>02</span>
-            <div>
-              <strong>The form records the exposure</strong>
-              <p>Only the form being shown records the reserved exposure event. This Lab never does.</p>
-            </div>
-          </li>
-          <li>
-            <span>03</span>
-            <div>
-              <strong>Events measure the behaviour</strong>
-              <p>Saving and quick undo send two anonymous event names with the same identifier.</p>
-            </div>
-          </li>
-          <li>
-            <span>04</span>
-            <div>
-              <strong>The result is read in Flagsmith</strong>
-              <p>Win probability, lift and the 95% credible interval are calculated there, not in this app.</p>
-            </div>
-          </li>
-        </ol>
+        <h2>A quiet, one-time choice</h2>
+        <p className="muted">
+          Flagsmith chooses Standard or Guided once for each browser. The form that appears records that
+          choice; opening this Lab does not. Saving and undoing send only anonymous names, and the result is
+          read in Flagsmith rather than calculated here.
+        </p>
       </div>
 
       <div className="card result-card" data-testid="result-inconclusive">
         <div className="card-head">
           <div>
-            <span className="eyebrow">Published result snapshot</span>
-            <h2>Inconclusive</h2>
+            <span className="eyebrow">Experiment status</span>
+            <h2>Pipeline test, not a result</h2>
           </div>
-          <span className="result-badge">{RESULT_STATUS}</span>
+          <span className="result-badge">Simulated traffic</span>
         </div>
-        <dl className="result-grid">
-          <div>
-            <dt>Visitors enrolled</dt>
-            <dd>{RESULT_ENROLLED}</dd>
-          </div>
-          <div>
-            <dt>Standard form</dt>
-            <dd>{RESULT_CONTROL_RATE}</dd>
-          </div>
-          <div>
-            <dt>Guided form</dt>
-            <dd>{RESULT_GUIDED_RATE}</dd>
-          </div>
-          <div>
-            <dt>Observed lift</dt>
-            <dd>{RESULT_LIFT}</dd>
-          </div>
-          <div>
-            <dt>Chance to be best</dt>
-            <dd>{RESULT_CHANCE_TO_BEST}</dd>
-          </div>
-          <div>
-            <dt>95% credible interval</dt>
-            <dd>{RESULT_CREDIBLE_INTERVAL}</dd>
-          </div>
-        </dl>
-        <p className="muted">{RESULT_SUMMARY}</p>
-        <p className="muted">{RESULT_DELIVERY}</p>
-        <p className="decision-line">{RESULT_DECISION}</p>
+        <p className="muted">
+          The current Flagsmith experiment is a pipeline test with simulated visitors, not a result.
+          It checks that assignment, exposure, events and reporting work end to end.
+        </p>
+        <p className="muted">
+          No visitor decision should be taken from it. When real traffic exists, read the result in Flagsmith.
+        </p>
+        <p className="decision-line">Keep the standard experience until a real experiment reaches a decision.</p>
         <div className="result-links">
-          <a href={EXPERIMENT_RESULT_URL} target="_blank" rel="noreferrer">
-            Read the full result write-up<span className="sr-only"> (opens in a new tab)</span> ↗
-          </a>
           <a className="dashboard-link" href={EXPERIMENT_DASHBOARD_URL} target="_blank" rel="noreferrer">
             Open Flagsmith dashboard<span className="sr-only"> (opens in a new tab)</span> ↗
           </a>
         </div>
-        <small className="muted">Snapshot read {RESULT_SNAPSHOT_DATE}. The dashboard is authoritative.</small>
+        <small className="muted">The dashboard is authoritative. This app never calculates a winner.</small>
       </div>
 
       <div className="card">
@@ -233,18 +136,15 @@ export function ExperimentLab({
       <div className="card">
         <span className="eyebrow">Decision rule</span>
         <h2>What would justify a change</h2>
-        <ol>
-          <li>The 95% credible interval for the difference must not cross zero.</li>
-          <li>Win probability must be high and the primary lift positive.</li>
-          <li>The quick-undo guardrail must not be worse, with no sample-ratio mismatch.</li>
-          <li>The full four-day hypothesis window must have elapsed.</li>
-          <li>Otherwise the test is inconclusive and the standard experience stays.</li>
-        </ol>
-        <p className="muted">The app does not calculate significance. The local review switch and traffic runner are not evidence.</p>
+        <p className="muted">
+          A change needs a clear result from real visitors: a 95% credible interval that does not cross zero,
+          a positive lift, and no worse quick undo. Until then the standard experience stays. This app does not
+          calculate significance, and the local review switch is not evidence.
+        </p>
       </div>
 
       <div className="card" data-testid="review-mode">
-        <span className="eyebrow">Review treatments</span>
+        <span className="eyebrow">Compare forms</span>
         <h2>See both forms without changing the test</h2>
         <p className="muted">
           Follow Flagsmith by default. Choose Standard or Guided for a local visual check: no new exposure,

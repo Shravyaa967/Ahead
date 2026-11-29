@@ -362,7 +362,12 @@ async function main() {
       const exposureUsers = usersOf('useExperiment(');
       assert(exposureUsers.length === 1 && exposureUsers[0].endsWith('ExpenseCapture.tsx'), `useExperiment locations: ${exposureUsers}`);
       const flagReaders = usersOf('useFlags(');
-      assert(flagReaders.length === 1 && flagReaders[0].endsWith('ExperimentLab.tsx'), `useFlags locations: ${flagReaders}`);
+      assert(
+        flagReaders.length === 2 &&
+          flagReaders.some((file) => file.endsWith('ExpenseCapture.tsx')) &&
+          flagReaders.some((file) => file.endsWith('ExperimentLab.tsx')),
+        `useFlags locations: ${flagReaders}`,
+      );
 
       const config = contents.get(path.join(root, 'src', 'config.ts')) ?? '';
       assert(config.includes(`export const FLAG_NAME = '${FLAG_NAME}'`), 'wrong flag name in config');
@@ -370,6 +375,9 @@ async function main() {
       assert(config.includes("export const GUIDED_VALUE = 'guided'"), 'wrong guided value');
       assert(config.includes("export const GOAL_EVENT = 'first_expense_saved'"), 'wrong goal event');
       assert(config.includes("export const GUARDRAIL_EVENT = 'expense_quick_undo'"), 'wrong guardrail event');
+      assert(!/RESULT_[A-Z_]+/.test(config), 'config still contains result constants');
+      assert(!all.includes('71.6%') && !all.includes('60.8%'), 'source contains hard-coded result rates');
+      assert(!all.includes('Published result snapshot'), 'source still shows the old result snapshot');
     });
 
     await check('12 review switch is available in production and never sends events', async () => {
@@ -422,19 +430,151 @@ async function main() {
       assert(eventsSource.includes('client.flushEvents()') && eventsSource.includes('pending.catch'), 'flush failures are not guarded');
     });
 
-    await check('13 the Lab hides raw identifiers and states the honest result', async () => {
+    await check('13 shared money parser stores integer paise and shows inline errors', async () => {
+      const captureSource = readFileSync(path.join(root, 'src', 'components', 'ExpenseCapture.tsx'), 'utf8');
+      const appSource = readFileSync(path.join(root, 'src', 'App.tsx'), 'utf8');
+      const moneySource = readFileSync(path.join(root, 'src', 'lib', 'money.ts'), 'utf8');
+      assert(captureSource.includes('parseSpend('), 'expense form does not use the shared parser');
+      assert(appSource.includes('parseBalance(') && appSource.includes('parseSpend('), 'planner does not use the shared parser');
+      assert(moneySource.includes('MAX_MINOR') && moneySource.includes('MONEY_FORMAT'), 'missing strict money rules');
+
+      for (const [arm, entry] of [['guided', guided], ['control', control]]) {
+        const amount = entry.page.locator('[data-testid="amount-input"]');
+        const error = entry.page.getByText('Enter an amount up to two decimals, for example 125.50.');
+        const save = entry.page.locator('[data-testid="save-expense"]');
+
+        await amount.fill('0x10');
+        assert(await error.isVisible(), `${arm} did not show an inline money error`);
+        assert(await save.isDisabled(), `${arm} allowed an invalid amount`);
+
+        await amount.fill('1,250.75');
+        assert((await error.count()) === 0, `${arm} kept an error for a valid grouped amount`);
+        assert(!(await save.isDisabled()), `${arm} rejected a valid grouped amount`);
+
+        const rows = await entry.page.evaluate(() => {
+          const raw = window.localStorage.getItem('ahead.expenses.v1');
+          return raw ? JSON.parse(raw) : [];
+        });
+        assert(rows.length > 0, `${arm} had no stored expenses`);
+        assert(
+          rows.every((row) => Number.isSafeInteger(row.amountMinor) && row.amountMinor > 0),
+          `${arm} did not store integer paise`,
+        );
+        assert(rows.every((row) => !('amount' in row)), `${arm} stored a legacy rupee amount`);
+      }
+    });
+
+    await check('14 the Lab hides raw identifiers and calls the run a pipeline test', async () => {
       await control.page.locator('[data-testid="nav-lab"]').click();
-      await control.page.getByText('Published result snapshot').waitFor({ timeout: 4000 });
+      await control.page.getByText('Pipeline test, not a result').waitFor({ timeout: 4000 });
       const text = await control.page.locator('body').innerText();
       const stored = await control.page.evaluate(() => window.localStorage.getItem('ahead.identity.v1'));
       assert(Boolean(stored), 'identity was not available for the privacy assertion');
       assert(!text.includes(stored), `raw identity was rendered: ${stored}`);
       assert(!/ahead_[0-9a-f-]{36}/i.test(text), 'a raw ahead_<uuid> value was rendered');
-      assert(text.includes('Inconclusive'), 'inconclusive decision was not shown');
-      assert(text.includes('71.6%') && text.includes('60.8%'), 'published rates were not shown');
-      assert(text.includes('[-1.5%, 36.8%]') && text.includes('crosses zero'), 'interval caveat was not shown');
-      assert(text.includes('four-day hypothesis window has not elapsed'), 'window caveat was not shown');
+      assert(text.includes('simulated visitors, not a result'), 'pipeline-test disclosure was not shown');
+      assert(!text.includes('71.6%') && !text.includes('60.8%'), 'hard-coded result rates were rendered');
+      assert(!text.includes('312'), 'hard-coded enrolled count was rendered');
       assert(text.includes('95% credible interval'), 'decision rule omitted the credible interval');
+    });
+
+    await check('15 review mode before flags never exposes', async () => {
+      const context = await browser.newContext();
+      contexts.push(context);
+      const state = { eventBatches: [], errors: [] };
+      const exposureCount = () =>
+        events(state).filter((event) => event.event === '$flag_exposure' && event.feature_name === FLAG_NAME).length;
+
+      await context.route('**/api/v1/identities/**', async (route) => {
+        if (route.request().method() === 'OPTIONS') {
+          await route.fulfill({ status: 204, headers: corsHeaders });
+          return;
+        }
+        await delay(900);
+        const identifier = new URL(route.request().url()).searchParams.get('identifier');
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          headers: corsHeaders,
+          body: JSON.stringify(flagsBody(identifier, 'guided')),
+        });
+      });
+      await context.route('**/v1/events', async (route) => {
+        if (route.request().method() === 'OPTIONS') {
+          await route.fulfill({ status: 204, headers: corsHeaders });
+          return;
+        }
+        const payload = JSON.parse(route.request().postData() || '{}');
+        state.eventBatches.push(Array.isArray(payload.events) ? payload.events : []);
+        await route.fulfill({ status: 200, contentType: 'application/json', headers: corsHeaders, body: '{}' });
+      });
+
+      const page = await context.newPage();
+      page.on('pageerror', (error) => state.errors.push(error.message));
+      await page.goto(base, { waitUntil: 'domcontentloaded' });
+      await page.getByTestId('form-loading').waitFor({ timeout: 2000 });
+      await page.locator('[data-testid="nav-lab"]').click();
+      await page.getByTestId('review-mode').waitFor({ timeout: 2000 });
+      await page.getByTestId('review-guided').click();
+      await page.getByTestId('review-open-form').click();
+      await page.getByTestId('review-banner').waitFor({ timeout: 2000 });
+      await delay(1200);
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await delay(150);
+      assert(exposureCount() === 0, `early review created ${exposureCount()} exposures`);
+      assert(productEvents(state, GOAL_EVENT).length === 0, 'early review sent a goal event');
+
+      await page.getByTestId('form-review-off').click();
+      await page.locator('form[data-arm="guided"]').waitFor({ timeout: 4000 });
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await waitFor(() => exposureCount() === 1, 'following Flagsmith after review did not expose once');
+      assert(state.errors.length === 0, `page errors: ${state.errors.join('; ')}`);
+    });
+
+    await check('16 stored control follows a guided rollout without new exposure', async () => {
+      const context = await browser.newContext();
+      contexts.push(context);
+      const identity = 'ahead_00000000-0000-4000-8000-000000000001';
+      await context.addInitScript((id) => {
+        window.localStorage.setItem('ahead.identity.v1', id);
+        window.localStorage.setItem(`ahead.exposed.${id}`, 'control');
+      }, identity);
+      const state = { eventBatches: [], errors: [] };
+      const exposureCount = () =>
+        events(state).filter((event) => event.event === '$flag_exposure' && event.feature_name === FLAG_NAME).length;
+
+      await context.route('**/api/v1/identities/**', async (route) => {
+        if (route.request().method() === 'OPTIONS') {
+          await route.fulfill({ status: 204, headers: corsHeaders });
+          return;
+        }
+        const identifier = new URL(route.request().url()).searchParams.get('identifier');
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          headers: corsHeaders,
+          body: JSON.stringify(flagsBody(identifier, 'guided')),
+        });
+      });
+      await context.route('**/v1/events', async (route) => {
+        if (route.request().method() === 'OPTIONS') {
+          await route.fulfill({ status: 204, headers: corsHeaders });
+          return;
+        }
+        const payload = JSON.parse(route.request().postData() || '{}');
+        state.eventBatches.push(Array.isArray(payload.events) ? payload.events : []);
+        await route.fulfill({ status: 200, contentType: 'application/json', headers: corsHeaders, body: '{}' });
+      });
+
+      const page = await context.newPage();
+      page.on('pageerror', (error) => state.errors.push(error.message));
+      await page.goto(base, { waitUntil: 'domcontentloaded' });
+      await page.locator('form[data-arm="guided"]').waitFor({ timeout: 6000 });
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      await delay(150);
+      assert(exposureCount() === 0, `rollout created ${exposureCount()} exposures`);
+      assert(productEvents(state, GOAL_EVENT).length === 0, 'rollout sent a goal event');
+      assert(state.errors.length === 0, `page errors: ${state.errors.join('; ')}`);
     });
   } finally {
     for (const context of contexts) await context.close().catch(() => undefined);

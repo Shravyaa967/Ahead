@@ -147,8 +147,8 @@ async function main() {
     await page.locator('.hypothesis').waitFor();
     await caption(
       page,
-      'Published result snapshot',
-      '312 simulated visitors. Guided led 71.6% to 60.8%, but the 95% interval crosses zero and the four-day window is unmet. Inconclusive.',
+      'Pipeline test, not a result',
+      'The current run uses simulated visitors to check assignment, exposure, events and reporting. Read real results in Flagsmith.',
       1800,
     );
     await delay(600);
