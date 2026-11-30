@@ -10,9 +10,7 @@ Spend Shadow shows which listed bills are still covered and the first date that 
 
 ## Flagsmith
 
-[Flagsmith](https://www.flagsmith.com) · [Experimentation docs](https://docs.flagsmith.com/experimentation)
-
-**Experiment dashboard:** [(sign-in required)](https://app.flagsmith.com/project/56917/environment/121769/experiments/) — no direct experiment URL was available in this working copy. To find the exact experiment, run `flagsmith login`, then list experiments with `flagsmith api api/v1/environments/6rukFXuGSdMdUcuD3ArL4k/experiments/` and choose the running experiment named **Manual vs Guided Expense Capture**.
+https://app.flagsmith.com/project/56917/environment/6rukFXuGSdMdUcuD3ArL4k/features?is_archived=false&page=1&sortBy=name&sortOrder=asc&tag_strategy=INTERSECTION
 
 ![Experiments list](docs/flagsmith/experiments-list.png)
 
